@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1f3a5f">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -20,7 +20,7 @@ LAYOUT: одна колонка до 720px, нижняя панель вклад
 --bg:light-dark(#f4f5f7,#0f141b);--card:light-dark(#fff,#18202b);--ink:light-dark(#141a22,#e8edf3);
 --mute:light-dark(#647083,#93a0b2);--line:light-dark(#e2e6ec,#283342);--brand:light-dark(#1f3a5f,#8fb3e0);
 --brandbg:light-dark(#1f3a5f,#22324a);--acc:#e4572e;--ok:light-dark(#17803d,#5fd08a)}
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 button,input,select{font:inherit;color:inherit}
 header{position:sticky;top:0;z-index:5;background:var(--brandbg);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
@@ -181,7 +181,7 @@ nav button.on{color:var(--acc);font-weight:700}
 <script>
 {
 const KEY='uchet_prodazh_v1';
-const VER=4;
+const VER=5;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(String(v??'').replace(/[^\d,.\-]/g,'').replace(',','.'));return isFinite(n)?n:0};
@@ -192,7 +192,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const UNITS=['шт','кг','л','м','пачка','бут'];
 const PACKS=['уп','блок','коробка','ящик','мешок','пачка','пакет','связка'];
 
-let S={shop:'Мой магазин',seq:1,products:[],sales:[],cart:{buyer:'',items:[]}};
+let S={shop:'Алма-Марат',seq:1,products:[],sales:[],cart:{buyer:'',items:[]}};
 let canStore=true;
 try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(S,JSON.parse(raw))}catch(e){canStore=false}
 if(!S.cart||!Array.isArray(S.cart.items))S.cart={buyer:'',items:[]};
@@ -203,6 +203,7 @@ function migrate(){
     p.unit=p.unit||'шт';p.packName=p.packName||'';p.packQty=num(p.packQty)});
   S.cart.items=S.cart.items.filter(i=>i.name).map(i=>i.pcs===undefined&&i.packs===undefined?{pid:i.pid,name:i.name,unit:i.unit||'шт',price:num(i.price),packName:'',packQty:0,packs:0,pcs:num(i.qty)}:i);
   delete S.cart.type;
+  if(!S.shop||S.shop==='Алма-Марат'||S.shop==='Мой магазин')S.shop='Алма-Марат';
 }
 migrate();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){if(canStore){canStore=false;toast('Не удалось сохранить данные на устройстве!')}}};
@@ -266,7 +267,7 @@ function renderPick(){
     const info=hasPack(p)?`${esc(p.packName)}: ${fmtN(num(p.packQty))} ${esc(p.unit)} · ${fmt(num(p.price)*num(p.packQty))}`:'';
     return `<div class="pick${inC?' in':''}" data-id="${p.id}"><span class="nm">${esc(p.name)}<span class="tag">${inC?'в списке: '+fmtN(itemQty(inC))+' '+esc(p.unit):info}</span></span>
       <span class="pr">${fmt(num(p.price))}<span class="tag">за ${esc(p.unit)}</span></span>
-      <span class="pb"><button data-f="pcs">+${esc(p.unit)}</button>${hasPack(p)?`<button class="pk" data-f="packs">+${esc(p.packName)}</button>`:''}</span></div>`
+      <span class="pb">${hasPack(p)?`<button class="pk" data-f="packs">+${esc(p.packName)}</button>`:''}<button data-f="pcs">+${esc(p.unit)}</button></span></div>`
   }).join(''):`<div class="empty">Ничего не найдено</div>`;
 }
 $('pickQ').addEventListener('input',renderPick);
@@ -414,13 +415,13 @@ function renderMore(){
   $('shopName').value=S.shop;
   $('info').textContent=`Версия ${VER} · Товаров: ${S.products.length} · Продаж: ${S.sales.length}`+(canStore?'':' · ВНИМАНИЕ: данные не сохраняются на этом устройстве');
 }
-$('shopName').addEventListener('input',e=>{S.shop=e.target.value||'Мой магазин';$('shopTitle').textContent=S.shop;save()});
+$('shopName').addEventListener('input',e=>{S.shop=e.target.value||'Алма-Марат';$('shopTitle').textContent=S.shop;save()});
 $('bkSave').onclick=()=>download(`prodazhi-kopiya-${stamp()}.json`,JSON.stringify(S),'application/json');
 $('bkLoad').onclick=()=>pickFile('',txt=>{
   let d;try{d=JSON.parse(txt)}catch(e){toast('Это не файл копии');return}
   if(!d||!Array.isArray(d.products)||!Array.isArray(d.sales)){toast('Это не файл копии');return}
   ask(`Заменить текущие данные копией? (товаров: ${d.products.length}, продаж: ${d.sales.length})`,'Заменить',()=>{
-    S=Object.assign({shop:'Мой магазин',seq:1,cart:{buyer:'',items:[]}},d);if(!S.cart||!Array.isArray(S.cart.items))S.cart={buyer:'',items:[]};migrate();save();$('shopTitle').textContent=S.shop;renderMore();toast('Данные восстановлены')});
+    S=Object.assign({shop:'Алма-Марат',seq:1,cart:{buyer:'',items:[]}},d);if(!S.cart||!Array.isArray(S.cart.items))S.cart={buyer:'',items:[]};migrate();save();$('shopTitle').textContent=S.shop;renderMore();toast('Данные восстановлены')});
 });
 /* Excel: загрузка библиотеки по требованию (лежит рядом, работает офлайн) */
 let xlP=null;
@@ -504,6 +505,10 @@ $('xlSales').onclick=()=>{
 };
 $('wipe').onclick=()=>ask('Удалить ВСЕ товары и продажи? Сначала сохраните копию!','Удалить всё',()=>{
   S={shop:S.shop,seq:1,products:[],sales:[],cart:{buyer:'',items:[]}};save();renderMore();toast('Все данные удалены')});
+
+/* ---------- без масштабирования (iPhone игнорирует user-scalable) ---------- */
+['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
 
 /* ---------- старт ---------- */
 $('shopTitle').textContent=S.shop;
