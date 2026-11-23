@@ -140,9 +140,14 @@ nav button.on{color:var(--acc);font-weight:700}
     <div class="acts"><button class="btn b" id="bkSave">Сохранить копию</button><button class="btn" id="bkLoad">Восстановить из копии</button></div>
   </div>
   <div class="card">
-    <b>Excel</b>
-    <p class="hint">Список товаров можно заполнить в Excel и загрузить сюда. Колонки: Название; Ед.; Опт; Розница.</p>
-    <div class="acts"><button class="btn" id="csvProdOut">Товары → Excel</button><button class="btn" id="csvProdIn">Товары ← Excel</button><button class="btn" id="csvSales">Продажи → Excel</button></div>
+    <b>Товары и Excel</b>
+    <p class="hint">Ведите ассортимент в Excel: колонки <b>Название, Ед., Опт, Розница</b>. Перешлите файл себе на телефон (WhatsApp, Telegram) и загрузите его сюда. Товары с таким же названием обновятся, новые добавятся.</p>
+    <div class="acts"><button class="btn b" id="xlProdIn">Загрузить товары из Excel</button><button class="btn" id="xlProdOut">Скачать товары в Excel</button></div>
+    <p class="hint" style="margin-top:12px">Подходят файлы .xlsx, .xls и .csv. Если товаров пока нет, «Скачать» даст пустой шаблон с нужными колонками.</p>
+  </div>
+  <div class="card">
+    <b>Отчёт о продажах</b>
+    <div class="acts"><button class="btn" id="xlSales">Скачать продажи в Excel</button></div>
   </div>
   <div class="card">
     <b>Удаление</b>
@@ -174,7 +179,7 @@ nav button.on{color:var(--acc);font-weight:700}
 const KEY='uchet_prodazh_v1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const num=v=>{const n=parseFloat(String(v??'').replace(/\s/g,'').replace(',','.'));return isFinite(n)?n:0};
+const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(String(v??'').replace(/[^\d,.\-]/g,'').replace(',','.'));return isFinite(n)?n:0};
 const r2=n=>Math.round(n*100)/100;
 const fmtN=n=>r2(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
 const fmt=n=>fmtN(n)+' ₸';
@@ -323,7 +328,7 @@ function showReceipt(id,fresh){
 function renderProducts(){
   const q=$('prodQ').value.trim().toLowerCase();
   const list=S.products.filter(p=>!q||p.name.toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
-  $('prodList').innerHTML=!S.products.length?`<div class="empty">Добавьте первый товар кнопкой «+ Товар».<br>Или загрузите список из Excel во вкладке «Ещё».</div>`:
+  $('prodList').innerHTML=!S.products.length?`<div class="empty">Добавьте первый товар кнопкой «+ Товар».<br>Или загрузите весь список из Excel: вкладка «Ещё».</div>`:
     list.length?list.map(p=>`<button class="prow" data-id="${p.id}"><span class="nm">${esc(p.name)}<span class="tag">${esc(p.unit)}</span></span><span class="pr"><span class="tag">опт ${fmt(num(p.opt))}</span>розн. ${fmt(num(p.retail))}</span></button>`).join(''):`<div class="empty">Ничего не найдено</div>`;
 }
 $('prodQ').addEventListener('input',renderProducts);
@@ -381,8 +386,6 @@ function download(name,text,type){
 }
 const stamp=()=>new Date().toISOString().slice(0,10);
 function pickFile(accept,cb){const f=$('fileIn');f.accept=accept;f.value='';f.onchange=()=>{const file=f.files[0];if(!file)return;const r=new FileReader();r.onload=()=>cb(String(r.result));r.readAsText(file,'utf-8')};f.click()}
-const csvCell=v=>{v=String(v??'');return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-const csvNum=n=>String(r2(n)).replace('.',',');
 function parseCSV(t){
   t=t.replace(/^﻿/,'');const sep=(t.split('\n')[0].match(/;/g)||[]).length>=(t.split('\n')[0].match(/,/g)||[]).length?';':',';
   const rows=[];let row=[],cell='',q=false;
@@ -404,20 +407,83 @@ $('bkLoad').onclick=()=>pickFile('.json,application/json',txt=>{
   ask(`Заменить текущие данные копией? (товаров: ${d.products.length}, продаж: ${d.sales.length})`,'Заменить',()=>{
     S=Object.assign({shop:'Мой магазин',seq:1,cart:{type:'retail',buyer:'',items:[]}},d);save();$('shopTitle').textContent=S.shop;renderMore();toast('Данные восстановлены')});
 });
-$('csvProdOut').onclick=()=>download(`tovary-${stamp()}.csv`,'﻿'+[['Название','Ед.','Опт','Розница'],...S.products.map(p=>[p.name,p.unit,csvNum(num(p.opt)),csvNum(num(p.retail))])].map(r=>r.map(csvCell).join(';')).join('\r\n'),'text/csv');
-$('csvProdIn').onclick=()=>pickFile('.csv,text/csv',txt=>{
-  const rows=parseCSV(txt);if(rows.length&&/назв/i.test(rows[0][0]||''))rows.shift();
-  let add=0,upd=0;
-  rows.forEach(r=>{const name=(r[0]||'').trim();if(!name)return;
-    const data={name,unit:(r[1]||'шт').trim()||'шт',opt:r2(num(r[2])),retail:r2(num(r[3]))};
-    const ex=S.products.find(p=>p.name.toLowerCase()===name.toLowerCase());
-    if(ex){Object.assign(ex,data);upd++}else{S.products.push({id:uid(),...data});add++}});
-  save();toast(`Добавлено: ${add}, обновлено: ${upd}`);
-});
-$('csvSales').onclick=()=>{
+/* Excel: загрузка библиотеки по требованию (лежит рядом, работает офлайн) */
+let xlP=null;
+function loadXL(){
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  return xlP=xlP||new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='xlsx.min.js';sc.onload=()=>ok(window.XLSX);sc.onerror=()=>{xlP=null;no(new Error('xlsx'))};document.head.appendChild(sc)});
+}
+async function saveXlsx(name,rows,widths){
+  try{
+    const X=await loadXL();const ws=X.utils.aoa_to_sheet(rows);ws['!cols']=widths.map(w=>({wch:w}));
+    const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'Лист1');
+    const out=X.write(wb,{bookType:'xlsx',type:'array'});
+    const blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);toast('Файл сохранён: '+name);
+  }catch(e){toast('Не удалось создать файл Excel')}
+}
+function decodeText(buf){
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){}
+  try{return new TextDecoder('windows-1251').decode(buf)}catch(e){return new TextDecoder().decode(buf)}
+}
+async function readTable(file){
+  const buf=await file.arrayBuffer();
+  if(/\.(csv|txt)$/i.test(file.name))return parseCSV(decodeText(buf));
+  const X=await loadXL();const wb=X.read(buf,{type:'array'});
+  const ws=wb.Sheets[wb.SheetNames[0]];
+  return X.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}).filter(r=>r.some(x=>String(x).trim()));
+}
+function rowsToProducts(rows){
+  if(!rows.length)return[];
+  let ci={name:0,unit:1,opt:2,retail:3};
+  const h=rows[0].map(x=>String(x).toLowerCase());
+  if(h.some(x=>/назв|товар|наимен/.test(x))){
+    const f=re=>h.findIndex(x=>re.test(x));
+    ci={name:f(/назв|товар|наимен/),unit:f(/^ед|единиц/),opt:f(/опт/),retail:f(/розн/)};
+    rows=rows.slice(1);
+  }
+  const g=(r,i)=>i>=0?r[i]:'';
+  const seen=new Map();
+  rows.forEach(r=>{const name=String(g(r,ci.name)).trim();if(!name)return;
+    seen.set(name.toLowerCase(),{name,unit:String(g(r,ci.unit)).trim()||'шт',opt:r2(num(g(r,ci.opt))),retail:r2(num(g(r,ci.retail)))})});
+  return[...seen.values()];
+}
+$('xlProdIn').onclick=()=>{
+  const f=$('fileIn');f.accept='.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv';f.value='';
+  f.onchange=async()=>{
+    const file=f.files[0];if(!file)return;
+    let list;try{list=rowsToProducts(await readTable(file))}catch(e){toast('Не удалось прочитать файл');return}
+    if(!list.length){toast('В файле не найдено товаров');return}
+    const byName=new Map(S.products.map(p=>[p.name.toLowerCase(),p]));
+    const inFile=new Set(list.map(p=>p.name.toLowerCase()));
+    const add=list.filter(p=>!byName.has(p.name.toLowerCase()));
+    const chg=list.filter(p=>{const o=byName.get(p.name.toLowerCase());return o&&(o.unit!==p.unit||num(o.opt)!==p.opt||num(o.retail)!==p.retail)});
+    const miss=S.products.filter(p=>!inFile.has(p.name.toLowerCase()));
+    const apply=del=>{
+      list.forEach(p=>{const o=byName.get(p.name.toLowerCase());if(o)Object.assign(o,p);else S.products.push({id:uid(),...p})});
+      if(del)S.products=S.products.filter(p=>inFile.has(p.name.toLowerCase()));
+      save();closeSheet();renderMore();toast(`Готово: новых ${add.length}, изменено ${chg.length}${del&&miss.length?', удалено '+miss.length:''}`);
+    };
+    openSheet(`<h3>Загрузка из «${esc(file.name)}»</h3>
+      <p>В файле товаров: <b>${list.length}</b></p>
+      <ul style="padding-left:20px;margin:6px 0">
+        <li>новых: <b>${add.length}</b>${add.length?' <span class="tag">'+add.slice(0,5).map(p=>esc(p.name)).join(', ')+(add.length>5?'…':'')+'</span>':''}</li>
+        <li>изменится цена или единица: <b>${chg.length}</b>${chg.length?' <span class="tag">'+chg.slice(0,5).map(p=>esc(p.name)).join(', ')+(chg.length>5?'…':'')+'</span>':''}</li>
+        ${miss.length?`<li>есть в программе, но нет в файле: <b>${miss.length}</b> <span class="tag">${miss.slice(0,5).map(p=>esc(p.name)).join(', ')}${miss.length>5?'…':''}</span></li>`:''}
+      </ul>
+      <div class="acts"><button class="btn" id="iNo">Отмена</button><button class="btn p" id="iYes">Обновить</button></div>
+      ${miss.length?'<div class="acts" style="margin-top:8px"><button class="btn d" id="iDel">Обновить и удалить отсутствующие</button></div>':''}`);
+    $('iNo').onclick=closeSheet;$('iYes').onclick=()=>apply(false);
+    if(miss.length)$('iDel').onclick=()=>apply(true);
+  };
+  f.click();
+};
+$('xlProdOut').onclick=()=>saveXlsx(`tovary-${stamp()}.xlsx`,[['Название','Ед.','Опт','Розница'],...S.products.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(p=>[p.name,p.unit,num(p.opt),num(p.retail)])],[36,8,12,12]);
+$('xlSales').onclick=()=>{
   const rows=[['Дата','№','Тип','Покупатель','Товар','Кол-во','Ед.','Цена','Сумма']];
-  S.sales.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(s=>s.items.forEach(i=>rows.push([dt(s.date),s.n,TYPES[s.type],s.buyer,i.name,csvNum(i.qty),i.unit,csvNum(i.price),csvNum(i.qty*i.price)])));
-  download(`prodazhi-${stamp()}.csv`,'﻿'+rows.map(r=>r.map(csvCell).join(';')).join('\r\n'),'text/csv');
+  S.sales.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(s=>s.items.forEach(i=>rows.push([dt(s.date),s.n,TYPES[s.type],s.buyer,i.name,i.qty,i.unit,i.price,r2(i.qty*i.price)])));
+  saveXlsx(`prodazhi-${stamp()}.xlsx`,rows,[17,6,9,16,30,8,6,10,12]);
 };
 $('wipe').onclick=()=>ask('Удалить ВСЕ товары и продажи? Сначала сохраните копию!','Удалить всё',()=>{
   S={shop:S.shop,seq:1,products:[],sales:[],cart:{type:'retail',buyer:'',items:[]}};save();renderMore();toast('Все данные удалены')});
