@@ -51,11 +51,16 @@ input.price{width:96px;min-height:42px;border:1px solid var(--line);border-radiu
 .unit{color:var(--mute);font-size:14px}
 .sum{margin-left:auto;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .empty{color:var(--mute);text-align:center;padding:18px 8px}
-.list button.pick,.list .prow{display:flex;width:100%;align-items:center;gap:10px;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 4px;min-height:52px;cursor:pointer}
+.list .prow{display:flex;width:100%;align-items:center;gap:10px;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 4px;min-height:52px;cursor:pointer}
 .list>:last-child{border-bottom:0!important}
 .pick .nm,.prow .nm{flex:1}.pick .pr,.prow .pr{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
 .pick .pl{width:34px;height:34px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-size:22px;flex:none}
-.pick.in .pl{background:var(--ok)}
+.pick{display:flex;width:100%;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:10px 4px;min-height:56px}
+.pb{display:flex;gap:6px;flex:none}.pb button{border:0;border-radius:10px;min-width:52px;min-height:44px;padding:0 10px;background:var(--acc);color:#fff;font-weight:700;cursor:pointer}
+.pb button.pk{background:var(--brandbg)}.pick.in .nm>.tag{color:var(--ok);font-weight:600}
+.sg{display:flex;align-items:center;gap:6px;margin-right:8px}
+.ci-row.calc{font-size:14px;color:var(--mute)}.ci-row.calc b{color:var(--ink)}.cl{flex:1 1 140px}
+#print .tag{color:#333}
 .tag{font-size:12px;color:var(--mute);display:block}
 .badge{font-size:12px;padding:2px 8px;border-radius:20px;background:var(--line);white-space:nowrap}.badge.o{background:var(--brandbg);color:#fff}
 .bar{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:6;padding:0 12px 8px;pointer-events:none}
@@ -102,7 +107,6 @@ nav button.on{color:var(--acc);font-weight:700}
 
 <main>
 <section id="s-sale" class="on">
-  <div class="seg" id="typeSeg"><button data-t="retail">Розница</button><button data-t="opt">Опт</button></div>
   <input class="f" id="buyer" placeholder="Покупатель (необязательно)" autocomplete="off">
   <div class="card" style="margin-top:10px">
     <div class="row" style="justify-content:space-between;margin-bottom:2px"><b>Список продажи</b><button class="btn" id="clearCart" style="min-height:34px;font-size:14px">Очистить</button></div>
@@ -141,7 +145,7 @@ nav button.on{color:var(--acc);font-weight:700}
   </div>
   <div class="card">
     <b>Товары и Excel</b>
-    <p class="hint">Ведите ассортимент в Excel: колонки <b>Название, Ед., Опт, Розница</b>. Перешлите файл себе на телефон (WhatsApp, Telegram) и загрузите его сюда. Товары с таким же названием обновятся, новые добавятся.</p>
+    <p class="hint">Ведите ассортимент в Excel: колонки <b>Название, Цена, Ед., Упаковка, В упаковке</b>. Цена — за 1 штуку; если товар без упаковки, последние две колонки оставьте пустыми. Перешлите файл себе на телефон (WhatsApp, Telegram) и загрузите его сюда. Товары с таким же названием обновятся, новые добавятся.</p>
     <div class="acts"><button class="btn b" id="xlProdIn">Загрузить товары из Excel</button><button class="btn" id="xlProdOut">Скачать товары в Excel</button></div>
     <p class="hint" style="margin-top:12px">Подходят файлы .xlsx, .xls и .csv. Если товаров пока нет, «Скачать» даст пустой шаблон с нужными колонками.</p>
   </div>
@@ -177,7 +181,7 @@ nav button.on{color:var(--acc);font-weight:700}
 <script>
 {
 const KEY='uchet_prodazh_v1';
-const VER=3;
+const VER=4;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(String(v??'').replace(/[^\d,.\-]/g,'').replace(',','.'));return isFinite(n)?n:0};
@@ -185,13 +189,22 @@ const r2=n=>Math.round(n*100)/100;
 const fmtN=n=>r2(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
 const fmt=n=>fmtN(n)+' ₸';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const TYPES={retail:'Розница',opt:'Опт'};
-const UNITS=['шт','кг','уп','л','м','ящ','меш','бут'];
+const UNITS=['шт','кг','л','м','пачка','бут'];
+const PACKS=['уп','блок','коробка','ящик','мешок','пачка','пакет','связка'];
 
-let S={shop:'Мой магазин',seq:1,products:[],sales:[],cart:{type:'retail',buyer:'',items:[]}};
+let S={shop:'Мой магазин',seq:1,products:[],sales:[],cart:{buyer:'',items:[]}};
 let canStore=true;
 try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(S,JSON.parse(raw))}catch(e){canStore=false}
-if(!S.cart||!Array.isArray(S.cart.items))S.cart={type:'retail',buyer:'',items:[]};
+if(!S.cart||!Array.isArray(S.cart.items))S.cart={buyer:'',items:[]};
+/* переход со старой версии (опт/розница) на одну цену и упаковки */
+function migrate(){
+  S.products.forEach(p=>{if(p.price===undefined){p.price=r2(num(p.retail)||num(p.opt))}delete p.opt;delete p.retail;
+    if(['уп','ящ','меш'].includes(p.unit)&&!num(p.packQty)){p.packName='';p.packQty=0}
+    p.unit=p.unit||'шт';p.packName=p.packName||'';p.packQty=num(p.packQty)});
+  S.cart.items=S.cart.items.filter(i=>i.name).map(i=>i.pcs===undefined&&i.packs===undefined?{pid:i.pid,name:i.name,unit:i.unit||'шт',price:num(i.price),packName:'',packQty:0,packs:0,pcs:num(i.qty)}:i);
+  delete S.cart.type;
+}
+migrate();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){if(canStore){canStore=false;toast('Не удалось сохранить данные на устройстве!')}}};
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
@@ -221,29 +234,27 @@ $('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)sh
 
 /* ---------- продажа ---------- */
 const prodById=id=>S.products.find(p=>p.id===id);
-const priceFor=(p,type)=>type==='opt'?(num(p.opt)||num(p.retail)):(num(p.retail)||num(p.opt));
-const cartTotal=()=>S.cart.items.reduce((a,i)=>a+num(i.qty)*num(i.price),0);
+const hasPack=x=>num(x.packQty)>0;
+const itemQty=i=>hasPack(i)?num(i.packs)*num(i.packQty)+num(i.pcs):num(i.pcs);
+const cartTotal=()=>S.cart.items.reduce((a,i)=>a+itemQty(i)*num(i.price),0);
+const stepper=(a,val,label)=>`<div class="sg"><div class="step"><button data-a="dec" data-f="${a}" aria-label="Меньше">−</button><input class="qty" data-f="${a}" inputmode="decimal" value="${fmtN(val).replace(/\s/g,'')}" aria-label="${label}"><button data-a="inc" data-f="${a}" aria-label="Больше">+</button></div><span class="unit">${esc(label)}</span></div>`;
+const calcLine=i=>hasPack(i)&&num(i.packs)>0?`${fmtN(num(i.packs))} ${esc(i.packName)} × ${fmtN(num(i.packQty))}${num(i.pcs)?' + '+fmtN(num(i.pcs)):''} = <b>${fmtN(itemQty(i))} ${esc(i.unit)}</b>`:`<b>${fmtN(itemQty(i))} ${esc(i.unit)}</b>`;
 
 function renderSale(){
   const c=S.cart;
-  document.querySelectorAll('#typeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.t===c.type));
   $('buyer').value=c.buyer||'';
   $('cart').innerHTML=c.items.length?c.items.map((i,k)=>`
     <div class="ci" data-k="${k}">
-      <div class="ci-top"><b>${esc(i.name)}</b><button class="x" data-a="rm" aria-label="Убрать">×</button></div>
-      <div class="ci-row">
-        <div class="step"><button data-a="dec" aria-label="Меньше">−</button><input class="qty" inputmode="decimal" value="${fmtN(i.qty).replace(/\s/g,'')}" aria-label="Количество"><button data-a="inc" aria-label="Больше">+</button></div>
-        <span class="unit">${esc(i.unit)} ×</span>
-        <input class="price" inputmode="decimal" value="${r2(i.price)}" aria-label="Цена">
-        <span class="sum">${fmt(num(i.qty)*num(i.price))}</span>
-      </div>
+      <div class="ci-top"><b>${esc(i.name)}${hasPack(i)?`<span class="tag">${esc(i.packName)} = ${fmtN(num(i.packQty))} ${esc(i.unit)}</span>`:''}</b><button class="x" data-a="rm" aria-label="Убрать">×</button></div>
+      <div class="ci-row">${hasPack(i)?stepper('packs',i.packs,i.packName):''}${stepper('pcs',i.pcs,i.unit)}</div>
+      <div class="ci-row calc"><span class="cl">${calcLine(i)}</span><span class="unit">×</span><input class="price" inputmode="decimal" value="${r2(i.price)}" aria-label="Цена за ${esc(i.unit)}"><span class="sum">${fmt(itemQty(i)*num(i.price))}</span></div>
     </div>`).join(''):`<div class="empty">Список пуст. Выберите товары ниже.</div>`;
   renderPick();updateBar();
 }
 function updateBar(){
   const n=S.cart.items.length;
   $('barSum').textContent=fmt(cartTotal());
-  $('barCnt').textContent=n?`Итого · ${n} поз. · ${TYPES[S.cart.type]}`:'Итого';
+  $('barCnt').textContent=n?`Итого · ${n} поз.`:'Итого';
   $('saveSale').disabled=!n;
 }
 function renderPick(){
@@ -252,62 +263,61 @@ function renderPick(){
   if(!S.products.length){$('pickList').innerHTML=`<div class="empty">Товаров пока нет.<br><button class="btn b" style="margin-top:10px" id="goProd">Добавить товары</button></div>`;$('goProd').onclick=()=>show('products');return}
   $('pickList').innerHTML=list.length?list.map(p=>{
     const inC=S.cart.items.find(i=>i.pid===p.id);
-    return `<button class="pick${inC?' in':''}" data-id="${p.id}"><span class="nm">${esc(p.name)}<span class="tag">${inC?'в списке: '+fmtN(inC.qty)+' '+esc(p.unit):esc(p.unit)}</span></span><span class="pr">${fmt(priceFor(p,S.cart.type))}</span><span class="pl">+</span></button>`
+    const info=hasPack(p)?`${esc(p.packName)}: ${fmtN(num(p.packQty))} ${esc(p.unit)} · ${fmt(num(p.price)*num(p.packQty))}`:'';
+    return `<div class="pick${inC?' in':''}" data-id="${p.id}"><span class="nm">${esc(p.name)}<span class="tag">${inC?'в списке: '+fmtN(itemQty(inC))+' '+esc(p.unit):info}</span></span>
+      <span class="pr">${fmt(num(p.price))}<span class="tag">за ${esc(p.unit)}</span></span>
+      <span class="pb"><button data-f="pcs">+${esc(p.unit)}</button>${hasPack(p)?`<button class="pk" data-f="packs">+${esc(p.packName)}</button>`:''}</span></div>`
   }).join(''):`<div class="empty">Ничего не найдено</div>`;
 }
 $('pickQ').addEventListener('input',renderPick);
 $('pickList').addEventListener('click',e=>{
-  const b=e.target.closest('.pick');if(!b)return;
-  const p=prodById(b.dataset.id);if(!p)return;
-  const ex=S.cart.items.find(i=>i.pid===p.id);
-  if(ex)ex.qty=r2(num(ex.qty)+1);
-  else S.cart.items.push({pid:p.id,name:p.name,unit:p.unit,qty:1,price:priceFor(p,S.cart.type),custom:false});
-  save();renderSale();toast(`${p.name}: ${fmtN((ex||S.cart.items[S.cart.items.length-1]).qty)} ${p.unit}`);
+  const b=e.target.closest('button[data-f]');if(!b)return;
+  const p=prodById(b.closest('.pick').dataset.id);if(!p)return;
+  let it=S.cart.items.find(i=>i.pid===p.id);
+  if(!it){it={pid:p.id,name:p.name,unit:p.unit||'шт',price:num(p.price),packName:p.packName||'',packQty:num(p.packQty),packs:0,pcs:0};S.cart.items.push(it)}
+  it[b.dataset.f]=r2(num(it[b.dataset.f])+1);
+  save();renderSale();toast(`${p.name}: ${fmtN(itemQty(it))} ${it.unit}`);
 });
 $('cart').addEventListener('click',e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;
   const k=+b.closest('.ci').dataset.k,it=S.cart.items[k];if(!it)return;
   if(b.dataset.a==='rm')S.cart.items.splice(k,1);
-  if(b.dataset.a==='inc')it.qty=r2(num(it.qty)+1);
-  if(b.dataset.a==='dec'){it.qty=r2(num(it.qty)-1);if(it.qty<=0)S.cart.items.splice(k,1)}
+  else{const f=b.dataset.f;it[f]=Math.max(0,r2(num(it[f])+(b.dataset.a==='inc'?1:-1)));if(itemQty(it)<=0&&b.dataset.a==='dec')S.cart.items.splice(k,1)}
   save();renderSale();
 });
 $('cart').addEventListener('input',e=>{
   const ci=e.target.closest('.ci');if(!ci)return;
   const it=S.cart.items[+ci.dataset.k];if(!it)return;
-  if(e.target.classList.contains('qty'))it.qty=num(e.target.value);
-  if(e.target.classList.contains('price')){it.price=num(e.target.value);it.custom=true}
-  ci.querySelector('.sum').textContent=fmt(num(it.qty)*num(it.price));
+  if(e.target.classList.contains('qty'))it[e.target.dataset.f]=Math.max(0,num(e.target.value));
+  if(e.target.classList.contains('price'))it.price=num(e.target.value);
+  ci.querySelector('.cl').innerHTML=calcLine(it);
+  ci.querySelector('.sum').textContent=fmt(itemQty(it)*num(it.price));
   save();updateBar();
 });
 $('cart').addEventListener('focusin',e=>{if(e.target.tagName==='INPUT')e.target.select()});
-$('typeSeg').addEventListener('click',e=>{
-  const b=e.target.closest('button');if(!b)return;
-  S.cart.type=b.dataset.t;
-  S.cart.items.forEach(i=>{const p=prodById(i.pid);if(p&&!i.custom)i.price=priceFor(p,S.cart.type)});
-  save();renderSale();
-});
 $('buyer').addEventListener('input',e=>{S.cart.buyer=e.target.value;save()});
 $('clearCart').onclick=()=>{if(!S.cart.items.length)return;ask('Очистить список продажи?','Очистить',()=>{S.cart.items=[];S.cart.buyer='';save();renderSale()})};
 $('saveSale').onclick=()=>{
-  const items=S.cart.items.filter(i=>num(i.qty)>0).map(i=>({name:i.name,unit:i.unit,qty:r2(num(i.qty)),price:r2(num(i.price))}));
+  const items=S.cart.items.filter(i=>itemQty(i)>0).map(i=>({name:i.name,unit:i.unit,price:r2(num(i.price)),qty:r2(itemQty(i)),
+    packName:hasPack(i)?i.packName:'',packQty:hasPack(i)?num(i.packQty):0,packs:hasPack(i)?num(i.packs):0,pcs:num(i.pcs)}));
   if(!items.length){toast('Нет товаров с количеством больше нуля');return}
-  const sale={id:uid(),n:S.seq++,date:new Date().toISOString(),type:S.cart.type,buyer:(S.cart.buyer||'').trim(),items,total:r2(items.reduce((a,i)=>a+i.qty*i.price,0))};
-  S.sales.push(sale);S.cart={type:S.cart.type,buyer:'',items:[]};$('pickQ').value='';
+  const sale={id:uid(),n:S.seq++,date:new Date().toISOString(),buyer:(S.cart.buyer||'').trim(),items,total:r2(items.reduce((a,i)=>a+i.qty*i.price,0))};
+  S.sales.push(sale);S.cart={buyer:'',items:[]};$('pickQ').value='';
   save();renderSale();showReceipt(sale.id,true);
 };
 
 /* ---------- накладная ---------- */
 const dt=iso=>new Date(iso).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const qtyText=i=>num(i.packs)>0&&num(i.packQty)>0?`${fmtN(i.packs)} ${i.packName}${num(i.pcs)?' + '+fmtN(i.pcs)+' '+i.unit:''} (${fmtN(i.qty)} ${i.unit})`:`${fmtN(i.qty)} ${i.unit}`;
 function receiptHtml(s){
-  return `<div class="rc"><div class="hd"><b>${esc(S.shop)}</b><span>Накладная № ${s.n} от ${dt(s.date)} · ${TYPES[s.type]}${s.buyer?'<br>Покупатель: '+esc(s.buyer):''}</span></div>
+  return `<div class="rc"><div class="hd"><b>${esc(S.shop)}</b><span>Накладная № ${s.n} от ${dt(s.date)}${s.buyer?'<br>Покупатель: '+esc(s.buyer):''}</span></div>
   <table><tr><th>Товар</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr>
-  ${s.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${fmtN(i.qty)} ${esc(i.unit)}</td><td>${fmtN(i.price)}</td><td>${fmtN(i.qty*i.price)}</td></tr>`).join('')}
+  ${s.items.map(i=>`<tr><td>${esc(i.name)}${num(i.packs)>0&&num(i.packQty)>0?`<span class="tag">${fmtN(i.packs)} ${esc(i.packName)} × ${fmtN(i.packQty)}${num(i.pcs)?' + '+fmtN(i.pcs)+' '+esc(i.unit):''}</span>`:''}</td><td>${fmtN(i.qty)} ${esc(i.unit)}</td><td>${fmtN(i.price)}</td><td>${fmtN(i.qty*i.price)}</td></tr>`).join('')}
   </table><div class="tt"><span>Итого</span><span>${fmt(s.total)}</span></div></div>`;
 }
 function receiptText(s){
-  return `${S.shop}\nНакладная № ${s.n} от ${dt(s.date)} (${TYPES[s.type]})${s.buyer?'\nПокупатель: '+s.buyer:''}\n\n`+
-    s.items.map((i,k)=>`${k+1}. ${i.name} — ${fmtN(i.qty)} ${i.unit} × ${fmtN(i.price)} = ${fmtN(i.qty*i.price)} ₸`).join('\n')+
+  return `${S.shop}\nНакладная № ${s.n} от ${dt(s.date)}${s.buyer?'\nПокупатель: '+s.buyer:''}\n\n`+
+    s.items.map((i,k)=>`${k+1}. ${i.name} — ${qtyText(i)} × ${fmtN(i.price)} = ${fmtN(i.qty*i.price)} ₸`).join('\n')+
     `\n\nИТОГО: ${fmtN(s.total)} ₸`;
 }
 function showReceipt(id,fresh){
@@ -330,27 +340,31 @@ function renderProducts(){
   const q=$('prodQ').value.trim().toLowerCase();
   const list=S.products.filter(p=>!q||p.name.toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
   $('prodList').innerHTML=!S.products.length?`<div class="empty">Добавьте первый товар кнопкой «+ Товар».<br>Или загрузите весь список из Excel: вкладка «Ещё».</div>`:
-    list.length?list.map(p=>`<button class="prow" data-id="${p.id}"><span class="nm">${esc(p.name)}<span class="tag">${esc(p.unit)}</span></span><span class="pr"><span class="tag">опт ${fmt(num(p.opt))}</span>розн. ${fmt(num(p.retail))}</span></button>`).join(''):`<div class="empty">Ничего не найдено</div>`;
+    list.length?list.map(p=>`<button class="prow" data-id="${p.id}"><span class="nm">${esc(p.name)}<span class="tag">${hasPack(p)?`${esc(p.packName)} = ${fmtN(num(p.packQty))} ${esc(p.unit)} · ${fmt(num(p.price)*num(p.packQty))}`:'без упаковки'}</span></span><span class="pr">${fmt(num(p.price))}<span class="tag">за ${esc(p.unit)}</span></span></button>`).join(''):`<div class="empty">Ничего не найдено</div>`;
 }
 $('prodQ').addEventListener('input',renderProducts);
 $('prodList').addEventListener('click',e=>{const b=e.target.closest('.prow');if(b)editProduct(b.dataset.id)});
 $('addProd').onclick=()=>editProduct(null);
 function editProduct(id){
-  const p=id?prodById(id):{name:'',unit:'шт',opt:'',retail:''};if(!p)return;
-  const units=UNITS.includes(p.unit)?UNITS:[p.unit,...UNITS];
+  const p=id?prodById(id):{name:'',unit:'шт',price:'',packName:'уп',packQty:''};if(!p)return;
+  const opts=(arr,v)=>(arr.includes(v)||!v?arr:[v,...arr]).map(u=>`<option${u===v?' selected':''}>${esc(u)}</option>`).join('');
   openSheet(`<h3>${id?'Изменить товар':'Новый товар'}</h3>
   <label class="l" for="pN">Название</label><input class="f" id="pN" value="${esc(p.name)}" autocomplete="off">
-  <label class="l" for="pU">Единица</label><select class="f" id="pU">${units.map(u=>`<option${u===p.unit?' selected':''}>${esc(u)}</option>`).join('')}</select>
-  <div class="row"><div class="grow"><label class="l" for="pO">Цена опт, ₸</label><input class="f" id="pO" inputmode="decimal" value="${p.opt===''?'':r2(num(p.opt))}"></div>
-  <div class="grow"><label class="l" for="pR">Цена розница, ₸</label><input class="f" id="pR" inputmode="decimal" value="${p.retail===''?'':r2(num(p.retail))}"></div></div>
+  <div class="row"><div class="grow"><label class="l" for="pP">Цена за 1, ₸</label><input class="f" id="pP" inputmode="decimal" value="${p.price===''?'':r2(num(p.price))}"></div>
+  <div style="width:110px"><label class="l" for="pU">Единица</label><select class="f" id="pU">${opts(UNITS,p.unit)}</select></div></div>
+  <div class="row"><div class="grow"><label class="l" for="pQ">Сколько в упаковке</label><input class="f" id="pQ" inputmode="decimal" placeholder="нет упаковки" value="${num(p.packQty)>0?fmtN(num(p.packQty)).replace(/\s/g,''):''}"></div>
+  <div style="width:130px"><label class="l" for="pK">Упаковка</label><select class="f" id="pK">${opts(PACKS,p.packName||'уп')}</select></div></div>
+  <p class="hint" id="pHint"></p>
   <div class="acts">${id?'<button class="btn d" id="pDel">Удалить</button>':''}<button class="btn" id="pCancel">Отмена</button><button class="btn p" id="pSave">Сохранить</button></div>`);
+  const hint=()=>{const q=num($('pQ').value),pr=num($('pP').value);$('pHint').textContent=q>0?`1 ${$('pK').value} = ${fmtN(q)} ${$('pU').value} · цена упаковки ${fmt(q*pr)}`:'Оставьте «Сколько в упаковке» пустым, если товар продаётся только поштучно.'};
+  ['pQ','pP','pK','pU'].forEach(x=>$(x).addEventListener('input',hint));hint();
   if(!id)setTimeout(()=>$('pN').focus(),50);
   $('pCancel').onclick=closeSheet;
   $('pSave').onclick=()=>{
     const name=$('pN').value.trim();if(!name){toast('Введите название');$('pN').focus();return}
-    const dup=S.products.find(x=>x.name.toLowerCase()===name.toLowerCase()&&x.id!==id);
-    if(dup){toast('Такой товар уже есть');return}
-    const data={name,unit:$('pU').value,opt:r2(num($('pO').value)),retail:r2(num($('pR').value))};
+    if(S.products.find(x=>x.name.toLowerCase()===name.toLowerCase()&&x.id!==id)){toast('Такой товар уже есть');return}
+    const q=num($('pQ').value);
+    const data={name,unit:$('pU').value,price:r2(num($('pP').value)),packName:q>0?$('pK').value:'',packQty:q>0?q:0};
     if(id)Object.assign(p,data);else S.products.push({id:uid(),...data});
     save();closeSheet();renderProducts();toast(id?'Сохранено':'Товар добавлен');
   };
@@ -368,14 +382,14 @@ function renderHistory(){
   document.querySelectorAll('#per button').forEach(b=>b.classList.toggle('on',b.dataset.p===per));
   const[a,b]=range(per);
   const list=S.sales.filter(s=>{const t=new Date(s.date).getTime();return t>=a&&t<b}).sort((x,y)=>y.date.localeCompare(x.date));
-  const sum=k=>list.filter(s=>!k||s.type===k).reduce((acc,s)=>acc+s.total,0);
-  $('stats').innerHTML=`<div class="stat big"><span>Выручка · продаж: ${list.length}</span><b>${fmt(sum())}</b></div>
-    <div class="stat"><span>Розница</span><b>${fmt(sum('retail'))}</b></div><div class="stat"><span>Опт</span><b>${fmt(sum('opt'))}</b></div>`;
+  const sum=list.reduce((acc,s)=>acc+s.total,0);
+  $('stats').innerHTML=`<div class="stat big"><span>Выручка</span><b>${fmt(sum)}</b></div>
+    <div class="stat"><span>Продаж</span><b>${list.length}</b></div><div class="stat"><span>Средний чек</span><b>${fmt(list.length?sum/list.length:0)}</b></div>`;
   if(!list.length){$('hist').innerHTML=`<div class="card empty">За этот период продаж нет</div>`;return}
   const groups={};list.forEach(s=>{const k=new Date(s.date).toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'long'});(groups[k]=groups[k]||[]).push(s)});
   $('hist').innerHTML=Object.entries(groups).map(([k,arr])=>`<div class="day"><span>${k}</span><b>${fmt(arr.reduce((x,s)=>x+s.total,0))}</b></div>
     <div class="card" style="padding:2px 10px">${arr.map(s=>`<button class="srow" data-id="${s.id}"><span class="tm">${new Date(s.date).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</span>
-    <span class="who">№ ${s.n}${s.buyer?' · '+esc(s.buyer):''}<span class="tag">${s.items.length} поз.</span></span><span class="badge${s.type==='opt'?' o':''}">${TYPES[s.type]}</span><span class="am">${fmt(s.total)}</span></button>`).join('')}</div>`).join('');
+    <span class="who">№ ${s.n}${s.buyer?' · '+esc(s.buyer):''}<span class="tag">${s.items.length} поз.</span></span><span class="am">${fmt(s.total)}</span></button>`).join('')}</div>`).join('');
 }
 $('per').addEventListener('click',e=>{const b=e.target.closest('button');if(b){per=b.dataset.p;renderHistory()}});
 $('hist').addEventListener('click',e=>{const b=e.target.closest('.srow');if(b)showReceipt(b.dataset.id,false)});
@@ -406,7 +420,7 @@ $('bkLoad').onclick=()=>pickFile('',txt=>{
   let d;try{d=JSON.parse(txt)}catch(e){toast('Это не файл копии');return}
   if(!d||!Array.isArray(d.products)||!Array.isArray(d.sales)){toast('Это не файл копии');return}
   ask(`Заменить текущие данные копией? (товаров: ${d.products.length}, продаж: ${d.sales.length})`,'Заменить',()=>{
-    S=Object.assign({shop:'Мой магазин',seq:1,cart:{type:'retail',buyer:'',items:[]}},d);save();$('shopTitle').textContent=S.shop;renderMore();toast('Данные восстановлены')});
+    S=Object.assign({shop:'Мой магазин',seq:1,cart:{buyer:'',items:[]}},d);if(!S.cart||!Array.isArray(S.cart.items))S.cart={buyer:'',items:[]};migrate();save();$('shopTitle').textContent=S.shop;renderMore();toast('Данные восстановлены')});
 });
 /* Excel: загрузка библиотеки по требованию (лежит рядом, работает офлайн) */
 let xlP=null;
@@ -437,17 +451,19 @@ async function readTable(file){
 }
 function rowsToProducts(rows){
   if(!rows.length)return[];
-  let ci={name:0,unit:1,opt:2,retail:3};
-  const h=rows[0].map(x=>String(x).toLowerCase());
+  let ci={name:0,price:1,unit:2,pack:3,qty:4};
+  const h=rows[0].map(x=>String(x).toLowerCase().trim());
   if(h.some(x=>/назв|товар|наимен/.test(x))){
-    const f=re=>h.findIndex(x=>re.test(x));
-    ci={name:f(/назв|товар|наимен/),unit:f(/^ед|единиц/),opt:f(/опт/),retail:f(/розн/)};
+    const f=(re,not)=>h.findIndex(x=>re.test(x)&&!(not&&not.test(x)));
+    let price=f(/цена/,/упак/);if(price<0)price=f(/розн/);if(price<0)price=f(/опт/);
+    ci={name:f(/назв|товар|наимен/),price,unit:f(/^ед|единиц/),qty:f(/в упак|в уп|кол.*упак|шт.*упак|кратн|вложен/),pack:f(/^упак|^тара|^вид упак/)};
     rows=rows.slice(1);
   }
   const g=(r,i)=>i>=0?r[i]:'';
   const seen=new Map();
   rows.forEach(r=>{const name=String(g(r,ci.name)).trim();if(!name)return;
-    seen.set(name.toLowerCase(),{name,unit:String(g(r,ci.unit)).trim()||'шт',opt:r2(num(g(r,ci.opt))),retail:r2(num(g(r,ci.retail)))})});
+    const q=num(g(r,ci.qty));let unit=String(g(r,ci.unit)).trim()||'шт';
+    seen.set(name.toLowerCase(),{name,unit,price:r2(num(g(r,ci.price))),packName:q>0?(String(g(r,ci.pack)).trim()||'уп'):'',packQty:q>0?q:0})});
   return[...seen.values()];
 }
 $('xlProdIn').onclick=()=>{
@@ -459,7 +475,7 @@ $('xlProdIn').onclick=()=>{
     const byName=new Map(S.products.map(p=>[p.name.toLowerCase(),p]));
     const inFile=new Set(list.map(p=>p.name.toLowerCase()));
     const add=list.filter(p=>!byName.has(p.name.toLowerCase()));
-    const chg=list.filter(p=>{const o=byName.get(p.name.toLowerCase());return o&&(o.unit!==p.unit||num(o.opt)!==p.opt||num(o.retail)!==p.retail)});
+    const chg=list.filter(p=>{const o=byName.get(p.name.toLowerCase());return o&&(o.unit!==p.unit||num(o.price)!==p.price||(o.packName||'')!==p.packName||num(o.packQty)!==p.packQty)});
     const miss=S.products.filter(p=>!inFile.has(p.name.toLowerCase()));
     const apply=del=>{
       list.forEach(p=>{const o=byName.get(p.name.toLowerCase());if(o)Object.assign(o,p);else S.products.push({id:uid(),...p})});
@@ -470,7 +486,7 @@ $('xlProdIn').onclick=()=>{
       <p>В файле товаров: <b>${list.length}</b></p>
       <ul style="padding-left:20px;margin:6px 0">
         <li>новых: <b>${add.length}</b>${add.length?' <span class="tag">'+add.slice(0,5).map(p=>esc(p.name)).join(', ')+(add.length>5?'…':'')+'</span>':''}</li>
-        <li>изменится цена или единица: <b>${chg.length}</b>${chg.length?' <span class="tag">'+chg.slice(0,5).map(p=>esc(p.name)).join(', ')+(chg.length>5?'…':'')+'</span>':''}</li>
+        <li>изменится цена или упаковка: <b>${chg.length}</b>${chg.length?' <span class="tag">'+chg.slice(0,5).map(p=>esc(p.name)).join(', ')+(chg.length>5?'…':'')+'</span>':''}</li>
         ${miss.length?`<li>есть в программе, но нет в файле: <b>${miss.length}</b> <span class="tag">${miss.slice(0,5).map(p=>esc(p.name)).join(', ')}${miss.length>5?'…':''}</span></li>`:''}
       </ul>
       <div class="acts"><button class="btn" id="iNo">Отмена</button><button class="btn p" id="iYes">Обновить</button></div>
@@ -480,14 +496,14 @@ $('xlProdIn').onclick=()=>{
   };
   f.click();
 };
-$('xlProdOut').onclick=()=>saveXlsx(`tovary-${stamp()}.xlsx`,[['Название','Ед.','Опт','Розница'],...S.products.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(p=>[p.name,p.unit,num(p.opt),num(p.retail)])],[36,8,12,12]);
+$('xlProdOut').onclick=()=>saveXlsx(`tovary-${stamp()}.xlsx`,[['Название','Цена','Ед.','Упаковка','В упаковке'],...S.products.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(p=>[p.name,num(p.price),p.unit,hasPack(p)?p.packName:'',hasPack(p)?num(p.packQty):''])],[36,10,7,11,12]);
 $('xlSales').onclick=()=>{
-  const rows=[['Дата','№','Тип','Покупатель','Товар','Кол-во','Ед.','Цена','Сумма']];
-  S.sales.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(s=>s.items.forEach(i=>rows.push([dt(s.date),s.n,TYPES[s.type],s.buyer,i.name,i.qty,i.unit,i.price,r2(i.qty*i.price)])));
-  saveXlsx(`prodazhi-${stamp()}.xlsx`,rows,[17,6,9,16,30,8,6,10,12]);
+  const rows=[['Дата','№','Покупатель','Товар','Упаковок','Упаковка','Штук отдельно','Всего','Ед.','Цена','Сумма']];
+  S.sales.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(s=>s.items.forEach(i=>rows.push([dt(s.date),s.n,s.buyer,i.name,num(i.packs)||'',num(i.packs)?`${i.packName} (${i.packQty})`:'',i.pcs===undefined?i.qty:num(i.pcs),i.qty,i.unit,i.price,r2(i.qty*i.price)])));
+  saveXlsx(`prodazhi-${stamp()}.xlsx`,rows,[17,6,16,30,10,14,12,9,6,10,12]);
 };
 $('wipe').onclick=()=>ask('Удалить ВСЕ товары и продажи? Сначала сохраните копию!','Удалить всё',()=>{
-  S={shop:S.shop,seq:1,products:[],sales:[],cart:{type:'retail',buyer:'',items:[]}};save();renderMore();toast('Все данные удалены')});
+  S={shop:S.shop,seq:1,products:[],sales:[],cart:{buyer:'',items:[]}};save();renderMore();toast('Все данные удалены')});
 
 /* ---------- старт ---------- */
 $('shopTitle').textContent=S.shop;
