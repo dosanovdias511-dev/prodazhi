@@ -153,7 +153,7 @@ nav button.on{color:var(--acc);font-weight:700}
     <b>Принтер чеков</b>
     <label class="l" for="paper">Ширина бумаги</label>
     <select class="f" id="paper"><option value="58">58 мм (маленький мобильный принтер)</option><option value="80">80 мм</option></select>
-    <p class="hint">Печать: откройте накладную → «Печать». Для Android-принтеров без Bluetooth LE установите бесплатное приложение RawBT из Play Маркета.</p>
+    <p class="hint">Печать: откройте накладную → «Печать». Android: печать прямо из Chrome, а если принтер не находится — через бесплатное приложение RawBT. iPhone: откройте программу в бесплатном браузере Bluefy.</p>
   </div>
   <div class="card">
     <b>Отчёт о продажах</b>
@@ -187,7 +187,7 @@ nav button.on{color:var(--acc);font-weight:700}
 <script>
 {
 const KEY='uchet_prodazh_v1';
-const VER=6;
+const VER=7;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(String(v??'').replace(/[^\d,.\-]/g,'').replace(',','.'));return isFinite(n)?n:0};
@@ -428,13 +428,14 @@ function b64(bytes){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.from
 function printMenu(s){
   const c=receiptCanvas(s);
   const hasBT=!!navigator.bluetooth;
+  const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   openSheet(`<h3>Печать чека № ${s.n}</h3>
   <div style="text-align:center;margin:8px 0;max-height:34vh;overflow:auto;background:#e9ecf1;border-radius:10px;padding:8px"><img src="${c.toDataURL()}" alt="Чек" style="width:${S.paper==80?260:200}px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15)"></div>
   <div class="acts pm" style="flex-direction:column">
     <button class="btn p" id="pBT"${hasBT?'':' disabled'}>Термопринтер по Bluetooth${bt?' · '+esc(bt.dev.name||'подключён'):''}</button>
-    ${hasBT?'':'<p class="hint" style="margin:0">Прямое подключение работает только в Chrome на Android. Используйте RawBT или картинку.</p>'}
-    <button class="btn b" id="pRaw">Через приложение RawBT</button>
-    <button class="btn b" id="pImg">Картинка чека (в приложение принтера)</button>
+    ${hasBT?'':isIOS?`<p class="hint" style="margin:0">На iPhone Safari не умеет подключаться к Bluetooth. Установите бесплатный браузер <a href="https://apps.apple.com/app/id1492822055">Bluefy</a> и откройте программу в нём — тогда эта кнопка заработает.</p><button class="btn" id="pLink">Скопировать ссылку на программу</button>`:'<p class="hint" style="margin:0">Прямое подключение работает в Chrome на Android. Откройте программу в Chrome или используйте RawBT.</p>'}
+    ${isIOS?'':'<button class="btn b" id="pRaw">Через приложение RawBT</button>'}
+    <button class="btn b" id="pImg">Картинка чека</button>
     <button class="btn" id="pSys">Обычная печать / PDF</button>
     <button class="btn" id="pNo">Отмена</button>
   </div><p class="hint" id="pSt"></p>`);
@@ -454,7 +455,8 @@ function printMenu(s){
       else{bt=null;st('Не получилось: '+m+'. Проверьте, что принтер включён и не подключён к другому приложению, и попробуйте ещё раз.')}
     }
   };
-  $('pRaw').onclick=()=>{
+  if($('pLink'))$('pLink').onclick=async()=>{const u='https://dosanovdias511-dev.github.io/prodazhi/';try{await navigator.clipboard.writeText(u);toast('Ссылка скопирована — вставьте её в Bluefy')}catch(e){st(u)}};
+  if($('pRaw'))$('pRaw').onclick=()=>{
     const data=b64(escpos(c));
     if(/android/i.test(navigator.userAgent))location.href=`intent:base64,${data}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
     else location.href='rawbt:base64,'+data;
