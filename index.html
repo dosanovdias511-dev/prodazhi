@@ -85,7 +85,7 @@ nav button.on{color:var(--acc);font-weight:700}
 .sheet{background:var(--card);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 @media(min-width:600px){.ov{align-items:center}.sheet{border-radius:18px}}
 .sheet h3{margin:0 0 6px;font-size:20px}
-.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.acts .btn{flex:1 1 130px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.acts .btn{flex:1 1 130px}.acts.pm .btn{flex:none;width:100%}
 .rc{font-size:15px}.rc .hd{text-align:center;border-bottom:2px solid var(--ink);padding-bottom:8px;margin-bottom:8px}
 .rc .hd b{font-size:18px;display:block}.rc .hd span{font-size:13px;color:var(--mute)}
 .rc table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -150,6 +150,12 @@ nav button.on{color:var(--acc);font-weight:700}
     <p class="hint" style="margin-top:12px">Подходят файлы .xlsx, .xls и .csv. Если товаров пока нет, «Скачать» даст пустой шаблон с нужными колонками.</p>
   </div>
   <div class="card">
+    <b>Принтер чеков</b>
+    <label class="l" for="paper">Ширина бумаги</label>
+    <select class="f" id="paper"><option value="58">58 мм (маленький мобильный принтер)</option><option value="80">80 мм</option></select>
+    <p class="hint">Печать: откройте накладную → «Печать». Для Android-принтеров без Bluetooth LE установите бесплатное приложение RawBT из Play Маркета.</p>
+  </div>
+  <div class="card">
     <b>Отчёт о продажах</b>
     <div class="acts"><button class="btn" id="xlSales">Скачать продажи в Excel</button></div>
   </div>
@@ -181,7 +187,7 @@ nav button.on{color:var(--acc);font-weight:700}
 <script>
 {
 const KEY='uchet_prodazh_v1';
-const VER=5;
+const VER=6;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(String(v??'').replace(/[^\d,.\-]/g,'').replace(',','.'));return isFinite(n)?n:0};
@@ -327,13 +333,138 @@ function showReceipt(id,fresh){
   <div class="acts"><button class="btn b" id="rPrint">Печать</button><button class="btn b" id="rShare">Отправить</button></div>
   <div class="acts" style="margin-top:8px">${fresh?'':'<button class="btn d" id="rDel">Удалить</button>'}<button class="btn" id="rClose">Закрыть</button></div>`);
   $('rClose').onclick=closeSheet;
-  $('rPrint').onclick=()=>{$('print').innerHTML=receiptHtml(s);try{window.print()}catch(e){toast('Печать недоступна')}};
+  $('rPrint').onclick=()=>printMenu(s);
   $('rShare').onclick=async()=>{
     const text=receiptText(s);
     try{if(navigator.share){await navigator.share({title:'Накладная № '+s.n,text});return}}catch(e){if(e&&e.name==='AbortError')return}
     try{await navigator.clipboard.writeText(text);toast('Текст накладной скопирован')}catch(e){toast('Не удалось отправить')}
   };
   if(!fresh)$('rDel').onclick=()=>ask(`Удалить накладную № ${s.n}?`,'Удалить',()=>{S.sales=S.sales.filter(x=>x.id!==id);save();renderHistory();toast('Удалено')});
+}
+
+/* ---------- печать на термопринтер ---------- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function receiptCanvas(s){
+  const W=S.paper==80?576:384,P=6,FF='Arial,Roboto,"Noto Sans",sans-serif';
+  const c=document.createElement('canvas'),x=c.getContext('2d');
+  const ops=[],font=(sz,b)=>`${b?'bold ':''}${sz}px ${FF}`;
+  const wrap=(t,f,mw)=>{x.font=f;const out=[];let cur='';String(t).split(/\s+/).forEach(w=>{const tr=cur?cur+' '+w:w;if(x.measureText(tr).width<=mw||!cur)cur=tr;else{out.push(cur);cur=w}});if(cur)out.push(cur);return out};
+  const text=(t,sz,o={})=>wrap(t,font(sz,o.b),W-2*P).forEach(l=>ops.push({k:'t',t:l,f:font(sz,o.b),h:Math.round(sz*1.3),a:o.a||'l'}));
+  const row=(l,r,sz,b)=>ops.push({k:'r',l,r,f:font(sz,b),h:Math.round(sz*1.35)});
+  const line=()=>ops.push({k:'d',h:16});
+  const k=W/384;
+  text(S.shop,Math.round(32*k),{b:1,a:'c'});
+  text(`Накладная № ${s.n}`,Math.round(22*k),{a:'c'});
+  text(dt(s.date),Math.round(22*k),{a:'c'});
+  if(s.buyer)text('Покупатель: '+s.buyer,Math.round(22*k));
+  line();
+  s.items.forEach(i=>{
+    text(i.name,Math.round(24*k),{b:1});
+    if(num(i.packs)>0&&num(i.packQty)>0)text(`${fmtN(i.packs)} ${i.packName} × ${fmtN(i.packQty)}${num(i.pcs)?' + '+fmtN(i.pcs)+' '+i.unit:''}`,Math.round(20*k));
+    row(`${fmtN(i.qty)} ${i.unit} × ${fmtN(i.price)}`,fmtN(i.qty*i.price),Math.round(22*k));
+    ops.push({k:'s',h:6});
+  });
+  line();
+  row('ИТОГО:',fmt(s.total),Math.round(30*k),1);
+  ops.push({k:'s',h:10});
+  text('Спасибо за покупку!',Math.round(22*k),{a:'c'});
+  ops.push({k:'s',h:30});
+  c.width=W;c.height=ops.reduce((a,o)=>a+o.h,0)+P;
+  x.fillStyle='#fff';x.fillRect(0,0,W,c.height);x.fillStyle='#000';x.textBaseline='top';
+  let y=P;
+  ops.forEach(o=>{
+    if(o.k==='t'){x.font=o.f;x.textAlign=o.a==='c'?'center':'left';x.fillText(o.t,o.a==='c'?W/2:P,y)}
+    if(o.k==='r'){x.font=o.f;x.textAlign='right';x.fillText(o.r,W-P,y);const rw=x.measureText(o.r).width;x.textAlign='left';
+      let l=o.l;while(l.length>3&&x.measureText(l).width>W-2*P-rw-10)l=l.slice(0,-2);x.fillText(l,P,y)}
+    if(o.k==='d'){x.fillRect(P,y+7,W-2*P,2)}
+    y+=o.h;
+  });
+  return c;
+}
+function escpos(c){
+  const W=c.width,H=c.height,bw=W>>3,px=c.getContext('2d').getImageData(0,0,W,H).data;
+  const parts=[[0x1B,0x40]];const BAND=96;
+  for(let y0=0;y0<H;y0+=BAND){
+    const h=Math.min(BAND,H-y0),band=new Uint8Array(8+bw*h);
+    band.set([0x1D,0x76,0x30,0x00,bw&255,bw>>8,h&255,h>>8]);
+    for(let y=0;y<h;y++)for(let xb=0;xb<bw;xb++){let v=0;for(let b=0;b<8;b++){const i=((y0+y)*W+xb*8+b)*4;if(px[i]*.3+px[i+1]*.59+px[i+2]*.11<160)v|=0x80>>b}band[8+y*bw+xb]=v}
+    parts.push(band);
+  }
+  parts.push([0x1B,0x64,0x04]);
+  const out=new Uint8Array(parts.reduce((a,p)=>a+p.length,0));let o=0;parts.forEach(p=>{out.set(p,o);o+=p.length});return out;
+}
+const BT_SVC=['000018f0-0000-1000-8000-00805f9b34fb','e7810a71-73ae-499d-8c15-faa9aef0c3f2','49535343-fe7d-4ae5-8fa9-9fafd205e455',
+  '0000ff00-0000-1000-8000-00805f9b34fb','0000ffe0-0000-1000-8000-00805f9b34fb','0000fff0-0000-1000-8000-00805f9b34fb',
+  '0000ff10-0000-1000-8000-00805f9b34fb','0000ae30-0000-1000-8000-00805f9b34fb','0000af30-0000-1000-8000-00805f9b34fb',
+  '0000ae00-0000-1000-8000-00805f9b34fb','0000ab00-0000-1000-8000-00805f9b34fb','0000fee7-0000-1000-8000-00805f9b34fb'];
+let bt=null;
+async function btConnect(){
+  if(!navigator.bluetooth)throw new Error('nobt');
+  if(bt&&bt.dev.gatt.connected)return bt;
+  const dev=bt?bt.dev:await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:BT_SVC});
+  const srv=await dev.gatt.connect();
+  let found=null;
+  for(const sv of await srv.getPrimaryServices()){
+    let chs=[];try{chs=await sv.getCharacteristics()}catch(e){}
+    for(const ch of chs)if(ch.properties.write||ch.properties.writeWithoutResponse){found=ch;break}
+    if(found)break;
+  }
+  if(!found){try{dev.gatt.disconnect()}catch(e){}throw new Error('nochar')}
+  bt={dev,ch:found};
+  return bt;
+}
+async function btSend(data,onp){
+  const ch=bt.ch,nr=ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse;
+  let size=180,i=0;
+  while(i<data.length){
+    const part=data.slice(i,i+size);
+    try{if(nr)await ch.writeValueWithoutResponse(part);else await ch.writeValue(part)}
+    catch(e){if(size>20){size=20;continue}throw e}
+    i+=size;onp&&onp(i/data.length);
+    if(nr)await sleep(size>20?25:8);
+  }
+}
+function b64(bytes){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s)}
+function printMenu(s){
+  const c=receiptCanvas(s);
+  const hasBT=!!navigator.bluetooth;
+  openSheet(`<h3>Печать чека № ${s.n}</h3>
+  <div style="text-align:center;margin:8px 0;max-height:34vh;overflow:auto;background:#e9ecf1;border-radius:10px;padding:8px"><img src="${c.toDataURL()}" alt="Чек" style="width:${S.paper==80?260:200}px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15)"></div>
+  <div class="acts pm" style="flex-direction:column">
+    <button class="btn p" id="pBT"${hasBT?'':' disabled'}>Термопринтер по Bluetooth${bt?' · '+esc(bt.dev.name||'подключён'):''}</button>
+    ${hasBT?'':'<p class="hint" style="margin:0">Прямое подключение работает только в Chrome на Android. Используйте RawBT или картинку.</p>'}
+    <button class="btn b" id="pRaw">Через приложение RawBT</button>
+    <button class="btn b" id="pImg">Картинка чека (в приложение принтера)</button>
+    <button class="btn" id="pSys">Обычная печать / PDF</button>
+    <button class="btn" id="pNo">Отмена</button>
+  </div><p class="hint" id="pSt"></p>`);
+  const st=t=>{const e=$('pSt');if(e)e.textContent=t};
+  $('pNo').onclick=closeSheet;
+  $('pBT').onclick=async()=>{
+    const btn=$('pBT');btn.disabled=true;
+    try{
+      st('Подключение к принтеру…');await btConnect();
+      st('Печать…');await btSend(escpos(c),p=>st('Печать… '+Math.round(p*100)+'%'));
+      st('');closeSheet();toast('Чек отправлен на принтер');
+    }catch(e){
+      btn.disabled=false;
+      const m=String(e&&e.message||e);
+      if(e&&e.name==='NotFoundError')st('Принтер не выбран.');
+      else if(m==='nochar'){bt=null;st('Этот принтер не принимает печать по Bluetooth LE. Используйте «Через приложение RawBT» или «Картинка чека».')}
+      else{bt=null;st('Не получилось: '+m+'. Проверьте, что принтер включён и не подключён к другому приложению, и попробуйте ещё раз.')}
+    }
+  };
+  $('pRaw').onclick=()=>{
+    const data=b64(escpos(c));
+    if(/android/i.test(navigator.userAgent))location.href=`intent:base64,${data}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
+    else location.href='rawbt:base64,'+data;
+  };
+  $('pImg').onclick=()=>c.toBlob(async b=>{
+    const name=`chek-${s.n}.png`,f=new File([b],name,{type:'image/png'});
+    try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Чек № '+s.n});return}}catch(e){if(e&&e.name==='AbortError')return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);toast('Картинка сохранена: '+name);
+  },'image/png');
+  $('pSys').onclick=()=>{$('print').innerHTML=receiptHtml(s);try{window.print()}catch(e){toast('Печать недоступна')}};
 }
 
 /* ---------- товары ---------- */
@@ -412,9 +543,10 @@ function parseCSV(t){
   return rows.filter(r=>r.some(x=>x.trim()));
 }
 function renderMore(){
-  $('shopName').value=S.shop;
+  $('shopName').value=S.shop;$('paper').value=S.paper==80?'80':'58';
   $('info').textContent=`Версия ${VER} · Товаров: ${S.products.length} · Продаж: ${S.sales.length}`+(canStore?'':' · ВНИМАНИЕ: данные не сохраняются на этом устройстве');
 }
+$('paper').addEventListener('change',e=>{S.paper=+e.target.value;save()});
 $('shopName').addEventListener('input',e=>{S.shop=e.target.value||'Алма-Марат';$('shopTitle').textContent=S.shop;save()});
 $('bkSave').onclick=()=>download(`prodazhi-kopiya-${stamp()}.json`,JSON.stringify(S),'application/json');
 $('bkLoad').onclick=()=>pickFile('',txt=>{
