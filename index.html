@@ -115,12 +115,14 @@ nav button.on{color:var(--acc);font-weight:700}
   <div class="card">
     <b>Добавить товар</b>
     <input class="f" id="pickQ" placeholder="Поиск товара…" autocomplete="off" style="margin:8px 0 4px">
+    <div class="chips" id="pickCats" style="margin:6px 0 2px"></div>
     <div class="list" id="pickList"></div>
   </div>
 </section>
 
 <section id="s-products">
   <div class="row" style="margin-bottom:10px"><input class="f grow" id="prodQ" placeholder="Поиск товара…" autocomplete="off"><button class="btn p" id="addProd">+ Товар</button></div>
+  <div class="chips" id="prodCats"></div>
   <div class="card list" id="prodList"></div>
 </section>
 
@@ -145,7 +147,7 @@ nav button.on{color:var(--acc);font-weight:700}
   </div>
   <div class="card">
     <b>Товары и Excel</b>
-    <p class="hint">Ведите ассортимент в Excel: колонки <b>Название, Цена, Ед., Упаковка, В упаковке</b>. Цена — за 1 штуку; если товар без упаковки, последние две колонки оставьте пустыми. Перешлите файл себе на телефон (WhatsApp, Telegram) и загрузите его сюда. Товары с таким же названием обновятся, новые добавятся.</p>
+    <p class="hint">Ведите ассортимент в Excel: колонки <b>Название, Цена, Ед., Упаковка, В упаковке</b>. Можно делать несколько листов: название листа станет категорией (например, «Сигареты», «Сладости»). Цена — за 1 штуку; если товар без упаковки, последние две колонки оставьте пустыми. Перешлите файл себе на телефон (WhatsApp, Telegram) и загрузите его сюда. Товары с таким же названием обновятся, новые добавятся.</p>
     <div class="acts"><button class="btn b" id="xlProdIn">Загрузить товары из Excel</button><button class="btn" id="xlProdOut">Скачать товары в Excel</button></div>
     <p class="hint" style="margin-top:12px">Подходят файлы .xlsx, .xls и .csv. Если товаров пока нет, «Скачать» даст пустой шаблон с нужными колонками.</p>
   </div>
@@ -189,7 +191,7 @@ nav button.on{color:var(--acc);font-weight:700}
 <script>
 {
 const KEY='uchet_prodazh_v1';
-const VER=8;
+const VER=9;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(String(v??'').replace(/[^\d,.\-]/g,'').replace(',','.'));return isFinite(n)?n:0};
@@ -241,6 +243,17 @@ function show(s){
 }
 $('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.s)});
 
+/* ---------- категории ---------- */
+let catF='';
+const cats=()=>[...new Set(S.products.map(p=>p.cat||'').filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+function catChips(el){
+  const cs=cats();if(cs.length&&catF&&!cs.includes(catF))catF='';
+  const box=$(el);if(!cs.length){box.innerHTML='';box.style.display='none';return}
+  box.style.display='';
+  const hasNone=S.products.some(p=>!p.cat);
+  box.innerHTML=[['','Все'],...cs.map(c=>[c,c]),...(hasNone?[['-','Без категории']]:[])].map(([v,t])=>`<button data-c="${esc(v)}" class="${catF===v?'on':''}">${esc(t)}</button>`).join('');
+}
+const inCat=p=>!catF||(catF==='-'?!p.cat:p.cat===catF);
 /* ---------- продажа ---------- */
 const prodById=id=>S.products.find(p=>p.id===id);
 const hasPack=x=>num(x.packQty)>0;
@@ -268,7 +281,8 @@ function updateBar(){
 }
 function renderPick(){
   const q=$('pickQ').value.trim().toLowerCase();
-  const list=S.products.filter(p=>!q||p.name.toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+  catChips('pickCats');
+  const list=S.products.filter(p=>inCat(p)&&(!q||p.name.toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
   if(!S.products.length){$('pickList').innerHTML=`<div class="empty">Товаров пока нет.<br><button class="btn b" style="margin-top:10px" id="goProd">Добавить товары</button></div>`;$('goProd').onclick=()=>show('products');return}
   $('pickList').innerHTML=list.length?list.map(p=>{
     const inC=S.cart.items.find(i=>i.pid===p.id);
@@ -279,6 +293,8 @@ function renderPick(){
   }).join(''):`<div class="empty">Ничего не найдено</div>`;
 }
 $('pickQ').addEventListener('input',renderPick);
+$('pickCats').addEventListener('click',e=>{const b=e.target.closest('button');if(b){catF=b.dataset.c;renderPick()}});
+$('prodCats').addEventListener('click',e=>{const b=e.target.closest('button');if(b){catF=b.dataset.c;renderProducts()}});
 $('pickList').addEventListener('click',e=>{
   const b=e.target.closest('button[data-f]');if(!b)return;
   const p=prodById(b.closest('.pick').dataset.id);if(!p)return;
@@ -480,9 +496,10 @@ function printMenu(s){
 /* ---------- товары ---------- */
 function renderProducts(){
   const q=$('prodQ').value.trim().toLowerCase();
-  const list=S.products.filter(p=>!q||p.name.toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+  catChips('prodCats');
+  const list=S.products.filter(p=>inCat(p)&&(!q||p.name.toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
   $('prodList').innerHTML=!S.products.length?`<div class="empty">Добавьте первый товар кнопкой «+ Товар».<br>Или загрузите весь список из Excel: вкладка «Ещё».</div>`:
-    list.length?list.map(p=>`<button class="prow" data-id="${p.id}"><span class="nm">${esc(p.name)}<span class="tag">${hasPack(p)?`${esc(p.packName)} = ${fmtN(num(p.packQty))} ${esc(p.unit)} · ${fmt(num(p.price)*num(p.packQty))}`:'без упаковки'}</span></span><span class="pr">${fmt(num(p.price))}<span class="tag">за ${esc(p.unit)}</span></span></button>`).join(''):`<div class="empty">Ничего не найдено</div>`;
+    list.length?list.map(p=>`<button class="prow" data-id="${p.id}"><span class="nm">${esc(p.name)}<span class="tag">${p.cat&&!catF?esc(p.cat)+' · ':''}${hasPack(p)?`${esc(p.packName)} = ${fmtN(num(p.packQty))} ${esc(p.unit)} · ${fmt(num(p.price)*num(p.packQty))}`:'без упаковки'}</span></span><span class="pr">${fmt(num(p.price))}<span class="tag">за ${esc(p.unit)}</span></span></button>`).join(''):`<div class="empty">Ничего не найдено</div>`;
 }
 $('prodQ').addEventListener('input',renderProducts);
 $('prodList').addEventListener('click',e=>{const b=e.target.closest('.prow');if(b)editProduct(b.dataset.id)});
@@ -492,6 +509,8 @@ function editProduct(id){
   const opts=(arr,v)=>(arr.includes(v)||!v?arr:[v,...arr]).map(u=>`<option${u===v?' selected':''}>${esc(u)}</option>`).join('');
   openSheet(`<h3>${id?'Изменить товар':'Новый товар'}</h3>
   <label class="l" for="pN">Название</label><input class="f" id="pN" value="${esc(p.name)}" autocomplete="off">
+  <label class="l" for="pC">Категория (необязательно)</label><input class="f" id="pC" list="catList" value="${esc(p.cat||(id?'':catF))}" autocomplete="off" placeholder="например, Сигареты">
+  <datalist id="catList">${cats().map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
   <div class="row"><div class="grow"><label class="l" for="pP">Цена за 1, ₸</label><input class="f" id="pP" inputmode="decimal" value="${p.price===''?'':r2(num(p.price))}"></div>
   <div style="width:110px"><label class="l" for="pU">Единица</label><select class="f" id="pU">${opts(UNITS,p.unit)}</select></div></div>
   <div class="row"><div class="grow"><label class="l" for="pQ">Сколько в упаковке</label><input class="f" id="pQ" inputmode="decimal" placeholder="нет упаковки" value="${num(p.packQty)>0?fmtN(num(p.packQty)).replace(/\s/g,''):''}"></div>
@@ -506,7 +525,7 @@ function editProduct(id){
     const name=$('pN').value.trim();if(!name){toast('Введите название');$('pN').focus();return}
     if(S.products.find(x=>x.name.toLowerCase()===name.toLowerCase()&&x.id!==id)){toast('Такой товар уже есть');return}
     const q=num($('pQ').value);
-    const data={name,unit:$('pU').value,price:r2(num($('pP').value)),packName:q>0?$('pK').value:'',packQty:q>0?q:0};
+    const data={name,cat:$('pC').value.trim(),unit:$('pU').value,price:r2(num($('pP').value)),packName:q>0?$('pK').value:'',packQty:q>0?q:0};
     if(id)Object.assign(p,data);else S.products.push({id:uid(),...data});
     save();closeSheet();renderProducts();toast(id?'Сохранено':'Товар добавлен');
   };
@@ -574,8 +593,9 @@ function loadXL(){
 }
 async function saveXlsx(name,rows,widths){
   try{
-    const X=await loadXL();const ws=X.utils.aoa_to_sheet(rows);ws['!cols']=widths.map(w=>({wch:w}));
-    const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'Лист1');
+    const X=await loadXL();const wb=X.utils.book_new();
+    const sheets=rows.sheets||[{name:'Лист1',rows}];
+    sheets.forEach(sh=>{const ws=X.utils.aoa_to_sheet(sh.rows);ws['!cols']=widths.map(w=>({wch:w}));X.utils.book_append_sheet(wb,ws,sh.name)});
     const out=X.write(wb,{bookType:'xlsx',type:'array'});
     const blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
@@ -588,10 +608,20 @@ function decodeText(buf){
 }
 async function readTable(file){
   const buf=await file.arrayBuffer();
-  if(/\.(csv|txt)$/i.test(file.name))return parseCSV(decodeText(buf));
+  if(/\.(csv|txt)$/i.test(file.name))return[{name:'',rows:parseCSV(decodeText(buf))}];
   const X=await loadXL();const wb=X.read(buf,{type:'array'});
-  const ws=wb.Sheets[wb.SheetNames[0]];
-  return X.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}).filter(r=>r.some(x=>String(x).trim()));
+  return wb.SheetNames.map(n=>({name:n,rows:X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}).filter(r=>r.some(x=>String(x).trim()))}));
+}
+const sheetCat=n=>{n=String(n||'').trim();return /^(лист|sheet|товары|tovary)\s*\d*$/i.test(n)?'':n};
+const hasHeader=rows=>rows.length&&rows[0].some(x=>/назв|товар|наимен/i.test(String(x)));
+function sheetsToProducts(sheets){
+  let use=sheets.filter(sh=>hasHeader(sh.rows));
+  if(!use.length&&sheets.length)use=[sheets[0]];
+  const all=new Map(),info=[];
+  use.forEach(sh=>{const cat=sheetCat(sh.name),list=rowsToProducts(sh.rows);
+    list.forEach(p=>{p.cat=cat;all.set(p.name.toLowerCase(),p)});
+    if(list.length)info.push(`${sh.name||'файл'}: ${list.length}`)});
+  return{list:[...all.values()],info};
 }
 function rowsToProducts(rows){
   if(!rows.length)return[];
@@ -614,12 +644,12 @@ $('xlProdIn').onclick=()=>{
   const f=$('fileIn');f.removeAttribute('accept');f.value='';
   f.onchange=async()=>{
     const file=f.files[0];if(!file)return;
-    toast('Читаю файл…');let list;try{list=rowsToProducts(await readTable(file))}catch(e){toast(e&&e.message==='xlsx'?'Не загрузилась поддержка Excel. Откройте программу при включённом интернете и попробуйте снова.':'Не удалось прочитать «'+file.name+'». Нужен файл Excel (.xlsx, .xls) или .csv');return}
+    toast('Читаю файл…');let list,info=[];try{({list,info}=sheetsToProducts(await readTable(file)))}catch(e){toast(e&&e.message==='xlsx'?'Не загрузилась поддержка Excel. Откройте программу при включённом интернете и попробуйте снова.':'Не удалось прочитать «'+file.name+'». Нужен файл Excel (.xlsx, .xls) или .csv');return}
     if(!list.length){toast('В файле не найдено товаров');return}
     const byName=new Map(S.products.map(p=>[p.name.toLowerCase(),p]));
     const inFile=new Set(list.map(p=>p.name.toLowerCase()));
     const add=list.filter(p=>!byName.has(p.name.toLowerCase()));
-    const chg=list.filter(p=>{const o=byName.get(p.name.toLowerCase());return o&&(o.unit!==p.unit||num(o.price)!==p.price||(o.packName||'')!==p.packName||num(o.packQty)!==p.packQty)});
+    const chg=list.filter(p=>{const o=byName.get(p.name.toLowerCase());return o&&(o.unit!==p.unit||num(o.price)!==p.price||(o.packName||'')!==p.packName||num(o.packQty)!==p.packQty||(o.cat||'')!==p.cat)});
     const miss=S.products.filter(p=>!inFile.has(p.name.toLowerCase()));
     const apply=del=>{
       list.forEach(p=>{const o=byName.get(p.name.toLowerCase());if(o)Object.assign(o,p);else S.products.push({id:uid(),...p})});
@@ -627,10 +657,10 @@ $('xlProdIn').onclick=()=>{
       save();closeSheet();renderMore();toast(`Готово: новых ${add.length}, изменено ${chg.length}${del&&miss.length?', удалено '+miss.length:''}`);
     };
     openSheet(`<h3>Загрузка из «${esc(file.name)}»</h3>
-      <p>В файле товаров: <b>${list.length}</b></p>
+      <p>В файле товаров: <b>${list.length}</b>${info.length>1?'<span class="tag">по листам — '+info.map(esc).join(', ')+'</span>':''}</p>
       <ul style="padding-left:20px;margin:6px 0">
         <li>новых: <b>${add.length}</b>${add.length?' <span class="tag">'+add.slice(0,5).map(p=>esc(p.name)).join(', ')+(add.length>5?'…':'')+'</span>':''}</li>
-        <li>изменится цена или упаковка: <b>${chg.length}</b>${chg.length?' <span class="tag">'+chg.slice(0,5).map(p=>esc(p.name)).join(', ')+(chg.length>5?'…':'')+'</span>':''}</li>
+        <li>изменится цена, упаковка или категория: <b>${chg.length}</b>${chg.length?' <span class="tag">'+chg.slice(0,5).map(p=>esc(p.name)).join(', ')+(chg.length>5?'…':'')+'</span>':''}</li>
         ${miss.length?`<li>есть в программе, но нет в файле: <b>${miss.length}</b> <span class="tag">${miss.slice(0,5).map(p=>esc(p.name)).join(', ')}${miss.length>5?'…':''}</span></li>`:''}
       </ul>
       <div class="acts"><button class="btn" id="iNo">Отмена</button><button class="btn p" id="iYes">Обновить</button></div>
@@ -640,7 +670,14 @@ $('xlProdIn').onclick=()=>{
   };
   f.click();
 };
-$('xlProdOut').onclick=()=>saveXlsx(`tovary-${stamp()}.xlsx`,[['Название','Цена','Ед.','Упаковка','В упаковке'],...S.products.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(p=>[p.name,num(p.price),p.unit,hasPack(p)?p.packName:'',hasPack(p)?num(p.packQty):''])],[36,10,7,11,12]);
+$('xlProdOut').onclick=()=>{
+  const H=['Название','Цена','Ед.','Упаковка','В упаковке'],groups=new Map();
+  S.products.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).forEach(p=>{const c=p.cat||'';if(!groups.has(c))groups.set(c,[]);groups.get(c).push([p.name,num(p.price),p.unit,hasPack(p)?p.packName:'',hasPack(p)?num(p.packQty):''])});
+  if(!groups.size)groups.set('',[]);
+  const used=new Set(),sheets=[...groups].sort((a,b)=>(a[0]===''?1:0)-(b[0]===''?1:0)||a[0].localeCompare(b[0],'ru')).map(([c,r])=>{
+    let n=(c||'Товары').replace(/[\[\]:*?\/\\]/g,' ').slice(0,31).trim()||'Товары',k=2;while(used.has(n.toLowerCase()))n=n.slice(0,28)+' '+k++;used.add(n.toLowerCase());return{name:n,rows:[H,...r]}});
+  saveXlsx(`tovary-${stamp()}.xlsx`,{sheets},[36,10,7,11,12]);
+};
 $('xlSales').onclick=()=>{
   const rows=[['Дата','№','Покупатель','Товар','Упаковок','Упаковка','Штук отдельно','Всего','Ед.','Цена','Сумма']];
   S.sales.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(s=>s.items.forEach(i=>rows.push([dt(s.date),s.n,s.buyer,i.name,num(i.packs)||'',num(i.packs)?`${i.packName} (${i.packQty})`:'',i.pcs===undefined?i.qty:num(i.pcs),i.qty,i.unit,i.price,r2(i.qty*i.price)])));
