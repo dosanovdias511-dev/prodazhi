@@ -155,8 +155,6 @@ nav button.on{color:var(--acc);font-weight:700}
     <b>Принтер чеков</b>
     <label class="l" for="paper">Ширина бумаги</label>
     <select class="f" id="paper"><option value="58">58 мм (маленький мобильный принтер)</option><option value="80">80 мм</option></select>
-    <label class="l" for="dark">Насыщенность печати</label>
-    <select class="f" id="dark"><option value="1">Обычно</option><option value="2">Темнее</option><option value="3">Максимум (медленнее)</option></select>
     <p class="hint">Печать: откройте накладную → «Печать». Android: печать прямо из Chrome, а если принтер не находится — через бесплатное приложение RawBT. iPhone: откройте программу в бесплатном браузере Bluefy.</p>
   </div>
   <div class="card">
@@ -191,7 +189,7 @@ nav button.on{color:var(--acc);font-weight:700}
 <script>
 {
 const KEY='uchet_prodazh_v1';
-const VER=11;
+const VER=12;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(String(v??'').replace(/[^\d,.\-]/g,'').replace(',','.'));return isFinite(n)?n:0};
@@ -363,48 +361,49 @@ function showReceipt(id,fresh){
 /* ---------- печать на термопринтер ---------- */
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function receiptCanvas(s){
-  const W=S.paper==80?576:384,P=6,FF='Arial,Roboto,"Noto Sans",sans-serif';
-  const D=S.dark||2;
+  const W=S.paper==80?576:384,P=6,FF='Arial,Roboto,"Noto Sans",sans-serif',k=W/384;
   const c=document.createElement('canvas'),x=c.getContext('2d');
-  const ops=[],font=(sz,b)=>`${b||D>=2?'bold ':''}${sz}px ${FF}`;
+  const ops=[],font=(sz,b)=>`${b?'bold ':''}${sz}px ${FF}`;
+  const BS=Math.round(20*k),IN=BS+Math.round(10*k);
   const wrap=(t,f,mw)=>{x.font=f;const out=[];let cur='';String(t).split(/\s+/).forEach(w=>{const tr=cur?cur+' '+w:w;if(x.measureText(tr).width<=mw||!cur)cur=tr;else{out.push(cur);cur=w}});if(cur)out.push(cur);return out};
-  const text=(t,sz,o={})=>wrap(t,font(sz,o.b),W-2*P).forEach(l=>ops.push({k:'t',t:l,f:font(sz,o.b),h:Math.round(sz*1.3),a:o.a||'l'}));
-  const row=(l,r,sz,b)=>ops.push({k:'r',l,r,f:font(sz,b),h:Math.round(sz*1.35)});
+  const text=(t,sz,o={})=>{const ind=o.ind||0;wrap(t,font(sz,o.b),W-2*P-ind).forEach((l,j)=>ops.push({k:'t',t:l,f:font(sz,o.b),h:Math.round(sz*1.3),a:o.a||'l',ind,box:o.box&&j===0?sz:0}))};
+  const row=(l,r,sz,b,ind)=>ops.push({k:'r',l,r,f:font(sz,b),h:Math.round(sz*1.35),ind:ind||0});
   const line=()=>ops.push({k:'d',h:16});
-  const k=W/384;
+  const dash=()=>ops.push({k:'dd',h:14});
   text(S.shop,Math.round(32*k),{b:1,a:'c'});
   text(`Накладная № ${s.n}`,Math.round(22*k),{a:'c'});
   text(dt(s.date),Math.round(22*k),{a:'c'});
   if(s.buyer)text('Покупатель: '+s.buyer,Math.round(22*k));
   line();
-  s.items.forEach(i=>{
-    text(i.name,Math.round(24*k),{b:1});
-    if(num(i.packs)>0&&num(i.packQty)>0)text(`${fmtN(i.packs)} ${i.packName} × ${fmtN(i.packQty)}${num(i.pcs)?' + '+fmtN(i.pcs)+' '+i.unit:''}`,Math.round(20*k));
-    row(`${fmtN(i.qty)} ${i.unit} × ${fmtN(i.price)}`,fmtN(i.qty*i.price),Math.round(22*k));
-    ops.push({k:'s',h:6});
+  s.items.forEach((i,n)=>{
+    if(n)dash();
+    text(i.name,Math.round(24*k),{b:1,ind:IN,box:1});
+    if(num(i.packs)>0&&num(i.packQty)>0)text(`${fmtN(i.packs)} ${i.packName} × ${fmtN(i.packQty)}${num(i.pcs)?' + '+fmtN(i.pcs)+' '+i.unit:''}`,Math.round(20*k),{ind:IN});
+    row(`${fmtN(i.qty)} ${i.unit} × ${fmtN(i.price)}`,fmtN(i.qty*i.price),Math.round(22*k),0,IN);
   });
-  line();
+  ops.push({k:'s',h:4});line();
   row('ИТОГО:',fmt(s.total),Math.round(30*k),1);
   ops.push({k:'s',h:10});
   text('Спасибо за покупку!',Math.round(22*k),{a:'c'});
   ops.push({k:'s',h:30});
   c.width=W;c.height=ops.reduce((a,o)=>a+o.h,0)+P;
-  x.fillStyle='#fff';x.fillRect(0,0,W,c.height);x.fillStyle='#000';x.strokeStyle='#000';x.lineWidth=1.2;x.lineJoin='round';x.textBaseline='top';
+  x.fillStyle='#fff';x.fillRect(0,0,W,c.height);x.fillStyle='#000';x.strokeStyle='#000';x.textBaseline='top';
   let y=P;
   ops.forEach(o=>{
-    const put=(t,px)=>{x.fillText(t,px,y);if(D>=3)x.strokeText(t,px,y)};
-    if(o.k==='t'){x.font=o.f;x.textAlign=o.a==='c'?'center':'left';put(o.t,o.a==='c'?W/2:P)}
-    if(o.k==='r'){x.font=o.f;x.textAlign='right';put(o.r,W-P);const rw=x.measureText(o.r).width;x.textAlign='left';
-      let l=o.l;while(l.length>3&&x.measureText(l).width>W-2*P-rw-10)l=l.slice(0,-2);put(l,P)}
-    if(o.k==='d'){x.fillRect(P,y+6,W-2*P,D>=2?3:2)}
+    if(o.k==='t'){x.font=o.f;x.textAlign=o.a==='c'?'center':'left';x.fillText(o.t,o.a==='c'?W/2:P+o.ind,y);
+      if(o.box){const t=Math.round(o.box*0.1);x.lineWidth=Math.max(2,Math.round(2*k));x.strokeRect(P+1,y+t,BS,BS)}}
+    if(o.k==='r'){x.font=o.f;x.textAlign='right';x.fillText(o.r,W-P,y);const rw=x.measureText(o.r).width;x.textAlign='left';
+      let l=o.l;while(l.length>3&&x.measureText(l).width>W-2*P-o.ind-rw-10)l=l.slice(0,-2);x.fillText(l,P+o.ind,y)}
+    if(o.k==='d')x.fillRect(P,y+6,W-2*P,2);
+    if(o.k==='dd')for(let xx=P;xx<W-P;xx+=10)x.fillRect(xx,y+6,6,2);
     y+=o.h;
   });
   return c;
 }
 function escpos(c){
   const W=c.width,H=c.height,bw=W>>3,px=c.getContext('2d').getImageData(0,0,W,H).data;
-  const D=S.dark||2,TH=[0,160,205,235][D];
-  const parts=[[0x1B,0x40]];if(D>=3)parts.push([0x1B,0x37,7,200,2]);const BAND=96;
+  const TH=190;
+  const parts=[[0x1B,0x40]];const BAND=96;
   for(let y0=0;y0<H;y0+=BAND){
     const h=Math.min(BAND,H-y0),band=new Uint8Array(8+bw*h);
     band.set([0x1D,0x76,0x30,0x00,bw&255,bw>>8,h&255,h>>8]);
@@ -442,7 +441,7 @@ async function btSend(data,onp){
     try{if(nr)await ch.writeValueWithoutResponse(part);else await ch.writeValue(part)}
     catch(e){if(size>20){size=20;continue}throw e}
     i+=size;onp&&onp(i/data.length);
-    if(nr)await sleep((size>20?25:8)+((S.dark||2)>=3?10:0));else if((S.dark||2)>=3)await sleep(10);
+    if(nr)await sleep(size>20?25:8);
   }
 }
 function b64(bytes){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s)}
@@ -451,7 +450,6 @@ function printMenu(s){
   const hasBT=!!navigator.bluetooth;
   const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   openSheet(`<h3>Печать чека № ${s.n}</h3>
-  <div class="seg3" id="pDark">${['Обычно','Темнее','Максимум'].map((t,i)=>`<button data-d="${i+1}" class="${(S.dark||2)===i+1?'on':''}">${t}</button>`).join('')}</div>
   <div style="text-align:center;margin:8px 0;max-height:34vh;overflow:auto;background:#e9ecf1;border-radius:10px;padding:8px"><img id="pImgPrev" src="${c.toDataURL()}" alt="Чек" style="width:${S.paper==80?260:200}px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15)"></div>
   <div class="acts pm" style="flex-direction:column">
     <button class="btn p" id="pBT"${hasBT?'':' disabled'}>Термопринтер по Bluetooth${bt?' · '+esc(bt.dev.name||'подключён'):''}</button>
@@ -463,8 +461,6 @@ function printMenu(s){
   </div><p class="hint" id="pSt"></p>`);
   const st=t=>{const e=$('pSt');if(e)e.textContent=t};
   $('pNo').onclick=closeSheet;
-  $('pDark').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.dark=+b.dataset.d;save();
-    $('pDark').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));c=receiptCanvas(s);$('pImgPrev').src=c.toDataURL()};
   $('pBT').onclick=async()=>{
     const btn=$('pBT');btn.disabled=true;
     try{
@@ -572,11 +568,10 @@ function parseCSV(t){
   return rows.filter(r=>r.some(x=>x.trim()));
 }
 function renderMore(){
-  $('shopName').value=S.shop;$('paper').value=S.paper==80?'80':'58';$('dark').value=String(S.dark||2);
+  $('shopName').value=S.shop;$('paper').value=S.paper==80?'80':'58';
   $('info').textContent=`Версия ${VER} · Товаров: ${S.products.length} · Продаж: ${S.sales.length}`+(canStore?'':' · ВНИМАНИЕ: данные не сохраняются на этом устройстве');
 }
 $('paper').addEventListener('change',e=>{S.paper=+e.target.value;save()});
-$('dark').addEventListener('change',e=>{S.dark=+e.target.value;save()});
 $('shopName').addEventListener('input',e=>{S.shop=e.target.value||'Алма-Марат';$('shopTitle').textContent=S.shop;save()});
 $('bkSave').onclick=()=>download(`prodazhi-kopiya-${stamp()}.json`,JSON.stringify(S),'application/json');
 $('bkLoad').onclick=()=>pickFile('',txt=>{
