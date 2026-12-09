@@ -191,7 +191,7 @@ nav button.on{color:var(--acc);font-weight:700}
 <script>
 {
 const KEY='uchet_prodazh_v1';
-const VER=10;
+const VER=11;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(String(v??'').replace(/[^\d,.\-]/g,'').replace(',','.'));return isFinite(n)?n:0};
@@ -613,29 +613,30 @@ async function readTable(file){
   return wb.SheetNames.map(n=>({name:n,rows:X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}).filter(r=>r.some(x=>String(x).trim()))}));
 }
 const sheetCat=n=>{n=String(n||'').trim();return /^(лист|sheet|товары|tovary)\s*\d*$/i.test(n)?'':n};
-const hasHeader=rows=>rows.length&&rows[0].some(x=>/назв|товар|наимен/i.test(String(x)));
+const HREG=/назв|товар|наимен|name/i;
+const headerIdx=rows=>{for(let i=0;i<Math.min(rows.length,6);i++)if(rows[i].some(x=>HREG.test(String(x).replace(/\s+/g,''))))return i;return -1};
 function sheetsToProducts(sheets){
-  let use=sheets.filter(sh=>hasHeader(sh.rows));
-  if(!use.length&&sheets.length)use=[sheets[0]];
-  const all=new Map(),info=[];
-  use.forEach(sh=>{const cat=sheetCat(sh.name),list=rowsToProducts(sh.rows);
+  const all=new Map(),info=[],skip=[];
+  sheets.forEach(sh=>{const cat=sheetCat(sh.name),list=rowsToProducts(sh.rows);
     list.forEach(p=>{if(cat)p.cat=cat;all.set(p.name.toLowerCase(),p)});
-    if(list.length)info.push(`${sh.name||'файл'}: ${list.length}`)});
-  return{list:[...all.values()],info};
+    if(list.length)info.push(`${sh.name||'файл'}: ${list.length}`);else if(sh.name)skip.push(sh.name)});
+  return{list:[...all.values()],info,skip};
 }
 function rowsToProducts(rows){
   if(!rows.length)return[];
-  let ci={name:0,price:1,unit:2,pack:3,qty:4};
-  const h=rows[0].map(x=>String(x).toLowerCase().trim());
-  if(h.some(x=>/назв|товар|наимен/.test(x))){
+  let ci={name:0,price:1,unit:2,pack:3,qty:4},strict=true;
+  const hi=headerIdx(rows);
+  if(hi>=0){
+    const h=rows[hi].map(x=>String(x).toLowerCase().replace(/\s+/g,' ').trim());
     const f=(re,not)=>h.findIndex(x=>re.test(x)&&!(not&&not.test(x)));
-    let price=f(/цена/,/упак/);if(price<0)price=f(/розн/);if(price<0)price=f(/опт/);
-    ci={name:f(/назв|товар|наимен/),price,unit:f(/^ед|единиц/),qty:f(/в упак|в уп|кол.*упак|шт.*упак|кратн|вложен/),pack:f(/^упак|^тара|^вид упак/)};
-    rows=rows.slice(1);
+    let price=f(/цена|price/,/упак/);if(price<0)price=f(/розн/);if(price<0)price=f(/опт/);
+    ci={name:f(/назв|товар|наимен|name/),price,unit:f(/^ед|единиц/),qty:f(/в упак|в уп|кол.*упак|шт.*упак|кратн|вложен/),pack:f(/^упак|^тара|^вид упак/)};
+    rows=rows.slice(hi+1);strict=false;
   }
   const g=(r,i)=>i>=0?r[i]:'';
   const seen=new Map();
   rows.forEach(r=>{const name=String(g(r,ci.name)).trim();if(!name)return;
+    if(strict&&!(num(g(r,ci.price))>0))return; /* лист без заголовка: берём только строки с ценой */
     const q=num(g(r,ci.qty));let unit=String(g(r,ci.unit)).trim()||'шт';
     seen.set(name.toLowerCase(),{name,unit,price:r2(num(g(r,ci.price))),packName:q>0?(String(g(r,ci.pack)).trim()||'уп'):'',packQty:q>0?q:0})});
   return[...seen.values()];
@@ -644,7 +645,7 @@ $('xlProdIn').onclick=()=>{
   const f=$('fileIn');f.removeAttribute('accept');f.value='';
   f.onchange=async()=>{
     const file=f.files[0];if(!file)return;
-    toast('Читаю файл…');let list,info=[];try{({list,info}=sheetsToProducts(await readTable(file)))}catch(e){toast(e&&e.message==='xlsx'?'Не загрузилась поддержка Excel. Откройте программу при включённом интернете и попробуйте снова.':'Не удалось прочитать «'+file.name+'». Нужен файл Excel (.xlsx, .xls) или .csv');return}
+    toast('Читаю файл…');let list,info=[],skip=[];try{({list,info,skip}=sheetsToProducts(await readTable(file)))}catch(e){toast(e&&e.message==='xlsx'?'Не загрузилась поддержка Excel. Откройте программу при включённом интернете и попробуйте снова.':'Не удалось прочитать «'+file.name+'». Нужен файл Excel (.xlsx, .xls) или .csv');return}
     if(!list.length){toast('В файле не найдено товаров');return}
     const byName=new Map(S.products.map(p=>[p.name.toLowerCase(),p]));
     const inFile=new Set(list.map(p=>p.name.toLowerCase()));
@@ -657,7 +658,7 @@ $('xlProdIn').onclick=()=>{
       save();closeSheet();renderMore();toast(`Готово: новых ${add.length}, изменено ${chg.length}${del&&miss.length?', удалено '+miss.length:''}`);
     };
     openSheet(`<h3>Загрузка из «${esc(file.name)}»</h3>
-      <p>В файле товаров: <b>${list.length}</b>${info.length>1?'<span class="tag">по листам — '+info.map(esc).join(', ')+'</span>':''}</p>
+      <p>В файле товаров: <b>${list.length}</b>${info.length>1?'<span class="tag">по листам — '+info.map(esc).join(', ')+'</span>':''}${skip.length?'<span class="tag" style="color:var(--acc)">пропущены листы (нет товаров): '+skip.map(esc).join(', ')+'</span>':''}</p>
       <ul style="padding-left:20px;margin:6px 0">
         <li>новых: <b>${add.length}</b>${add.length?' <span class="tag">'+add.slice(0,5).map(p=>esc(p.name)).join(', ')+(add.length>5?'…':'')+'</span>':''}</li>
         <li>изменится цена, упаковка или категория: <b>${chg.length}</b>${chg.length?' <span class="tag">'+chg.slice(0,5).map(p=>esc(p.name)).join(', ')+(chg.length>5?'…':'')+'</span>':''}</li>
