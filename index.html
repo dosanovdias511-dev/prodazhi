@@ -189,7 +189,7 @@ nav button.on{color:var(--acc);font-weight:700}
 <script>
 {
 const KEY='uchet_prodazh_v1';
-const VER=12;
+const VER=13;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=parseFloat(String(v??'').replace(/[^\d,.\-]/g,'').replace(',','.'));return isFinite(n)?n:0};
@@ -500,22 +500,25 @@ function renderProducts(){
 $('prodQ').addEventListener('input',renderProducts);
 $('prodList').addEventListener('click',e=>{const b=e.target.closest('.prow');if(b)editProduct(b.dataset.id)});
 $('addProd').onclick=()=>editProduct(null);
-function editProduct(id){
-  const p=id?prodById(id):{name:'',unit:'шт',price:'',packName:'уп',packQty:''};if(!p)return;
+function copyName(n){const base=n.replace(/\s*\(копия(?: \d+)?\)$/,'');let k=1,t;do{t=`${base} (копия${k>1?' '+k:''})`;k++}while(S.products.some(x=>x.name.toLowerCase()===t.toLowerCase()));return t}
+function editProduct(id,from){
+  const src=from?prodById(from):null;
+  const p=id?prodById(id):src?{...src,name:copyName(src.name)}:{name:'',unit:'шт',price:'',packName:'уп',packQty:''};if(!p)return;
   const opts=(arr,v)=>(arr.includes(v)||!v?arr:[v,...arr]).map(u=>`<option${u===v?' selected':''}>${esc(u)}</option>`).join('');
-  openSheet(`<h3>${id?'Изменить товар':'Новый товар'}</h3>
+  openSheet(`<h3>${id?'Изменить товар':src?'Копия товара':'Новый товар'}</h3>${src?`<p class="hint" style="margin:0">Скопировано из «${esc(src.name)}». Измените название и сохраните.</p>`:''}
   <label class="l" for="pN">Название</label><input class="f" id="pN" value="${esc(p.name)}" autocomplete="off">
-  <label class="l" for="pC">Категория (необязательно)</label><input class="f" id="pC" list="catList" value="${esc(p.cat||(id?'':catF))}" autocomplete="off" placeholder="например, Сигареты">
+  <label class="l" for="pC">Категория (необязательно)</label><input class="f" id="pC" list="catList" value="${esc(p.cat||(id||src?'':catF))}" autocomplete="off" placeholder="например, Сигареты">
   <datalist id="catList">${cats().map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
   <div class="row"><div class="grow"><label class="l" for="pP">Цена за 1, ₸</label><input class="f" id="pP" inputmode="decimal" value="${p.price===''?'':r2(num(p.price))}"></div>
   <div style="width:110px"><label class="l" for="pU">Единица</label><select class="f" id="pU">${opts(UNITS,p.unit)}</select></div></div>
   <div class="row"><div class="grow"><label class="l" for="pQ">Сколько в упаковке</label><input class="f" id="pQ" inputmode="decimal" placeholder="нет упаковки" value="${num(p.packQty)>0?fmtN(num(p.packQty)).replace(/\s/g,''):''}"></div>
   <div style="width:130px"><label class="l" for="pK">Упаковка</label><select class="f" id="pK">${opts(PACKS,p.packName||'уп')}</select></div></div>
   <p class="hint" id="pHint"></p>
-  <div class="acts">${id?'<button class="btn d" id="pDel">Удалить</button>':''}<button class="btn" id="pCancel">Отмена</button><button class="btn p" id="pSave">Сохранить</button></div>`);
+  <div class="acts">${id?'<button class="btn d" id="pDel">Удалить</button><button class="btn b" id="pCopy">Копировать</button>':''}<button class="btn" id="pCancel">Отмена</button><button class="btn p" id="pSave">Сохранить</button></div>`);
   const hint=()=>{const q=num($('pQ').value),pr=num($('pP').value);$('pHint').textContent=q>0?`1 ${$('pK').value} = ${fmtN(q)} ${$('pU').value} · цена упаковки ${fmt(q*pr)}`:'Оставьте «Сколько в упаковке» пустым, если товар продаётся только поштучно.'};
   ['pQ','pP','pK','pU'].forEach(x=>$(x).addEventListener('input',hint));hint();
-  if(!id)setTimeout(()=>$('pN').focus(),50);
+  if(!id)setTimeout(()=>{const e=$('pN');if(!e)return;e.focus();if(src)e.select()},50);
+  if(id)$('pCopy').onclick=()=>editProduct(null,id);
   $('pCancel').onclick=closeSheet;
   $('pSave').onclick=()=>{
     const name=$('pN').value.trim();if(!name){toast('Введите название');$('pN').focus();return}
